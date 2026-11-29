@@ -2,7 +2,7 @@
 //   POST /upload-url → PUT → POST /complete (이미지를 열어 검사하고 메타데이터 없는 파일로 다시 저장)
 //   GET  /            → 내 이미지 목록
 //   GET  /:id/file    → 이미지 (미리보기·썸네일)
-//   DELETE /:id       → 삭제 (프로젝트 배경으로 쓰는 중이거나 렌더가 쓰는 중이면 409)
+//   DELETE /:id       → 휴지통으로 (살아 있는 프로젝트의 배경이면 409)
 
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
@@ -23,6 +23,9 @@ import { isUuid, parseBody } from '../../lib/validate.ts';
 import { HttpError } from '../../middleware/error.ts';
 import { currentUser, requireAuth } from '../../middleware/auth.ts';
 import { normalizeImage, UnsupportedImageError } from './image.ts';
+import { trashAsset } from '@outpaly/trash';
+import { assertQuota } from '../../lib/quota.ts';
+import { toHttpError } from '../trash/trash.routes.ts';
 
 export const assetsRouter = Router();
 assetsRouter.use(requireAuth);
@@ -43,12 +46,12 @@ const notFound = () => new HttpError(404, 'ASSET_NOT_FOUND', '이미지를 찾�
 /** 내 이미지만. 없거나 남의 것이면 null (호출한 쪽이 404 또는 400 을 고른다) */
 export async function findOwnedAsset(userId: string, id: unknown) {
   if (!isUuid(id)) return null;
-  return prisma.asset.findFirst({ where: { id, userId, type: 'IMAGE' } });
+  return prisma.asset.findFirst({ where: { id, userId, type: 'IMAGE', deletedAt: null } });
 }
 
 assetsRouter.get('/', async (req, res) => {
   const user = currentUser(req);
-  const assets = await prisma.asset.findMany({ where: { userId: user.id, type: 'IMAGE' }, orderBy: { createdAt: 'desc' } });
+  const assets = await prisma.asset.findMany({ where: { userId: user.id, type: 'IMAGE', deletedAt: null }, orderBy: { createdAt: 'desc' } });
   const body: AssetListResponse = { assets: assets.map(toAssetDto) };
   res.json(body);
 });
@@ -56,6 +59,7 @@ assetsRouter.get('/', async (req, res) => {
 assetsRouter.post('/upload-url', async (req, res) => {
   const user = currentUser(req);
   const input = parseBody(RequestAssetUploadInput, req.body);
+  await assertQuota(user.id, input.sizeBytes);
   const key = `${assetKeyPrefix(user.id)}${randomUUID()}${ACCEPTED_IMAGES[input.mimeType][0]}`;
   const target = await storage.createUploadTarget({ key, contentType: input.mimeType, maxBytes: MAX_IMAGE_BYTES, expiresIn: 15 * 60 });
   const body: UploadTarget = { key, url: target.url, method: target.method, headers: target.headers, expiresAt: target.expiresAt.toISOString() };
@@ -87,6 +91,14 @@ assetsRouter.post('/complete', async (req, res) => {
     throw e;
   }
 
+  // 다시 저장한 실제 크기로 용량 확인
+  try {
+    await assertQuota(user.id, info.size);
+  } catch (e) {
+    await storage.delete(input.key);
+    throw e;
+  }
+
   const asset = await prisma.asset.create({
     data: {
       userId: user.id,
@@ -113,28 +125,11 @@ assetsRouter.delete('/:id', async (req, res) => {
   const user = currentUser(req);
   const asset = await findOwnedAsset(user.id, req.params.id);
   if (!asset) throw notFound();
-
-  const usedIn = await prisma.$queryRaw<{ title: string }[]>`
-    SELECT title FROM projects
-     WHERE user_id = ${user.id}::uuid AND settings -> 'background' ->> 'assetId' = ${asset.id}
-     LIMIT 5`;
-  if (usedIn.length > 0) {
-    throw new HttpError(
-      409,
-      'ASSET_IN_USE',
-      `이 이미지를 배경으로 쓰는 프로젝트가 있어요: ${usedIn.map((p) => p.title).join(', ')}. 배경을 바꾼 뒤 지워 주세요.`
-    );
+  // 휴지통으로 (살아 있는 프로젝트의 배경이면 409). 파일은 영구 삭제할 때 지운다
+  try {
+    await trashAsset(prisma, user.id, asset.id);
+  } catch (e) {
+    throw toHttpError(e, 'assets');
   }
-  const inRender = await prisma.$queryRaw<{ n: bigint }[]>`
-    SELECT count(*) AS n FROM render_jobs
-     WHERE user_id = ${user.id}::uuid
-       AND status IN ('QUEUED', 'PREPARING', 'PROCESSING', 'UPLOADING')
-       AND position(${asset.storageKey} in snapshot::text) > 0`;
-  if (Number(inRender[0]?.n ?? 0) > 0) {
-    throw new HttpError(409, 'ASSET_IN_RENDER', '이 이미지로 영상을 만드는 중이에요. 완료된 뒤 삭제해 주세요.');
-  }
-
-  await prisma.asset.delete({ where: { id: asset.id } });
-  await storage.delete(asset.storageKey);
   res.status(204).end();
 });

@@ -4,7 +4,7 @@
 //   POST /complete    → 파일 내용 검사 후 tracks 에 등록
 //   GET  /            → 내 음악 목록
 //   GET  /:id/stream  → 재생 (Range 지원)
-//   DELETE /:id       → 삭제 (프로젝트에서 쓰는 중이면 409)
+//   DELETE /:id       → 휴지통으로 (프로젝트에서 쓰는 중이면 409)
 
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
@@ -25,6 +25,9 @@ import { HttpError } from '../../middleware/error.ts';
 import { currentUser, requireAuth } from '../../middleware/auth.ts';
 import { analyzeAudio, UnsupportedAudioError } from './audio.ts';
 import { toTrackDto } from './dto.ts';
+import { trashTrack } from '@outpaly/trash';
+import { assertQuota } from '../../lib/quota.ts';
+import { toHttpError } from '../trash/trash.routes.ts';
 
 export const tracksRouter = Router();
 tracksRouter.use(requireAuth);
@@ -34,14 +37,14 @@ const notFound = () => new HttpError(404, 'TRACK_NOT_FOUND', '음악을 찾을 �
 
 async function findOwnedTrack(userId: string, id: unknown) {
   if (!isUuid(id)) throw notFound();
-  const track = await prisma.track.findFirst({ where: { id, userId } });
+  const track = await prisma.track.findFirst({ where: { id, userId, deletedAt: null } });
   if (!track) throw notFound();
   return track;
 }
 
 tracksRouter.get('/', async (req, res) => {
   const user = currentUser(req);
-  const tracks = await prisma.track.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' } });
+  const tracks = await prisma.track.findMany({ where: { userId: user.id, deletedAt: null }, orderBy: { createdAt: 'desc' } });
   const body: TrackListResponse = { tracks: tracks.map(toTrackDto) };
   res.json(body);
 });
@@ -49,6 +52,7 @@ tracksRouter.get('/', async (req, res) => {
 tracksRouter.post('/upload-url', async (req, res) => {
   const user = currentUser(req);
   const input = parseBody(RequestTrackUploadInput, req.body);
+  await assertQuota(user.id, input.sizeBytes);
   const ext = ACCEPTED_AUDIO[input.mimeType][0];
   const key = `${trackKeyPrefix(user.id)}${randomUUID()}${ext}`;
   const target = await storage.createUploadTarget({
@@ -77,6 +81,13 @@ tracksRouter.post('/complete', async (req, res) => {
   }
   const stat = await storage.stat(input.key);
   if (!stat) throw new HttpError(400, 'UPLOAD_MISSING', '업로드된 파일이 없어요. 다시 업로드해 주세요.');
+  // 실제 크기로 한 번 더 (동시에 여러 개를 올리면 업로드 주소를 줄 때의 확인만으로는 넘칠 수 있다)
+  try {
+    await assertQuota(user.id, stat.size);
+  } catch (e) {
+    await storage.delete(input.key);
+    throw e;
+  }
 
   let info;
   try {
@@ -113,28 +124,11 @@ tracksRouter.get('/:id/stream', async (req, res) => {
 tracksRouter.delete('/:id', async (req, res) => {
   const user = currentUser(req);
   const track = await findOwnedTrack(user.id, req.params.id);
-  const usedIn = await prisma.project.findMany({
-    where: { userId: user.id, tracks: { some: { trackId: track.id } } },
-    select: { title: true },
-    take: 5
-  });
-  if (usedIn.length > 0) {
-    throw new HttpError(
-      409,
-      'TRACK_IN_USE',
-      `이 음악을 쓰는 프로젝트가 있어요: ${usedIn.map((p) => p.title).join(', ')}. 프로젝트에서 먼저 빼 주세요.`
-    );
+  // 휴지통으로 (살아 있는 프로젝트가 쓰는 중이면 409). 파일은 영구 삭제할 때 지운다
+  try {
+    await trashTrack(prisma, user.id, track.id);
+  } catch (e) {
+    throw toHttpError(e, 'tracks');
   }
-  // 프로젝트에서는 뺐어도, 대기·진행 중인 렌더가 이 파일을 쓰고 있으면 지우지 않는다
-  const inRender = await prisma.$queryRaw<{ n: bigint }[]>`
-    SELECT count(*) AS n FROM render_jobs
-     WHERE user_id = ${user.id}::uuid
-       AND status IN ('QUEUED', 'PREPARING', 'PROCESSING', 'UPLOADING')
-       AND position(${track.storageKey} in snapshot::text) > 0`;
-  if (Number(inRender[0]?.n ?? 0) > 0) {
-    throw new HttpError(409, 'TRACK_IN_RENDER', '이 음악으로 영상을 만드는 중이에요. 완료된 뒤 삭제해 주세요.');
-  }
-  await prisma.track.delete({ where: { id: track.id } });
-  await storage.delete(track.storageKey);
   res.status(204).end();
 });

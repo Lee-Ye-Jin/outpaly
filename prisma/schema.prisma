@@ -15,6 +15,8 @@ model User {
   email        String    @unique
   passwordHash String    @map("password_hash")
   displayName  String?   @map("display_name")
+  /// 저장 용량 한도 (바이트). null = 기본 한도 (DEFAULT_STORAGE_QUOTA_BYTES). 요금제를 붙이면 여기를 바꾼다
+  storageQuotaBytes BigInt? @map("storage_quota_bytes")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
@@ -49,6 +51,8 @@ model Project {
   /// 제목·settings 를 저장할 때마다 1 증가. 편집기 자동 저장의 충돌 감지에 쓴다.
   /// (곡 추가·순서 변경은 updatedAt 만 바꾸고 revision 은 그대로 → 디자인 저장과 충돌하지 않음)
   revision  Int      @default(0)
+  /// 휴지통에 넣은 시각. null = 살아 있음. 30일 뒤 Worker 가 영구 삭제
+  deletedAt DateTime? @map("deleted_at")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -57,6 +61,7 @@ model Project {
   renderJobs RenderJob[]
 
   @@index([userId, updatedAt(sort: Desc)])
+  @@index([deletedAt])
   @@map("projects")
 }
 
@@ -77,11 +82,13 @@ model Track {
   /// 초
   duration   Float
   createdAt  DateTime    @default(now()) @map("created_at")
+  deletedAt  DateTime?   @map("deleted_at")
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   projectTracks ProjectTrack[]
 
   @@index([userId])
+  @@index([deletedAt])
   @@map("tracks")
 }
 
@@ -121,10 +128,12 @@ model Asset {
   width      Int?
   height     Int?
   createdAt  DateTime  @default(now()) @map("created_at")
+  deletedAt  DateTime? @map("deleted_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([deletedAt])
   @@map("assets")
 }
 

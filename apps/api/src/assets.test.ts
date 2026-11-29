@@ -100,7 +100,7 @@ describe('소유권', () => {
 });
 
 describe('삭제 보호', () => {
-  it('배경으로 쓰는 중이면 409, 배경을 바꾸면 삭제되고 파일도 지워진다', async () => {
+  it('배경으로 쓰는 중이면 409, 배경을 바꾸면 휴지통으로 가고, 영구 삭제하면 파일도 지워진다', async () => {
     const { agent } = await signedInAgent(app);
     const asset = (await uploadAsset(agent, await makeImage('png', 64, 36), 'image/png')).body.asset;
     const projectId = (await agent.post('/api/projects').send({ title: '쓰는 중' })).body.project.id;
@@ -113,6 +113,9 @@ describe('삭제 보호', () => {
 
     await setBackground(agent, projectId, null).then((r) => expect(r.status).toBe(200));
     expect((await agent.delete(`/api/assets/${asset.id}`)).status).toBe(204);
+    expect(await storage.stat(storageKey)).not.toBeNull();
+    expect((await agent.get('/api/assets')).body.assets).toEqual([]);
+    expect((await agent.delete(`/api/trash/assets/${asset.id}`)).status).toBe(204);
     expect(await storage.stat(storageKey)).toBeNull();
   });
 });

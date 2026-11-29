@@ -6,6 +6,9 @@ import { ConfirmDialog, PromptDialog } from '../../components/Dialog.tsx';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { ApiRequestError, projectsApi } from '../../services/api.ts';
 import { ProjectCard } from './ProjectCard.tsx';
+import { StorageMeter } from '../../components/StorageMeter.tsx';
+import { trashApi } from '../../services/trash-api.ts';
+import type { StorageUsage } from '@outpaly/shared';
 
 type ListState =
   | { kind: 'loading' }
@@ -28,6 +31,16 @@ export function DashboardPage() {
   const [dialog, setDialog] = useState<Pending>({ kind: 'none' });
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [usage, setUsage] = useState<StorageUsage | null>(null);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    trashApi
+      .usage(ctrl.signal)
+      .then((r) => setUsage(r.storage))
+      .catch(() => undefined); // 용량 표시는 없어도 대시보드는 쓸 수 있다
+    return () => ctrl.abort();
+  }, [list.kind === 'ready' ? list.projects.length : -1]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -114,6 +127,7 @@ export function DashboardPage() {
             <h1 className="font-display text-3xl font-bold tracking-tight">내 프로젝트</h1>
             <p className="mt-1.5 text-text-2">{name}님, 음악을 모아 플레이리스트 영상으로 만들어요.</p>
           </div>
+          <StorageMeter usage={usage} compact />
           <button
             type="button"
             onClick={onCreate}
@@ -178,16 +192,16 @@ export function DashboardPage() {
       />
       <ConfirmDialog
         open={dialog.kind === 'delete'}
-        title="프로젝트를 삭제할까요?"
+        title="휴지통으로 옮길까요?"
         message={
           dialog.kind === 'delete' ? (
             <>
-              <strong className="text-text">{dialog.project.title}</strong> 프로젝트와 렌더링 기록이 삭제되고, 되돌릴 수 없어요.
-              업로드한 음악 파일은 내 음악 목록에 남아요.
+              <strong className="text-text">{dialog.project.title}</strong> 프로젝트를 휴지통으로 옮겨요. 30일 안에 휴지통에서 복원할 수
+              있어요. 만들고 있던 영상은 취소돼요.
             </>
           ) : null
         }
-        confirmLabel="삭제"
+        confirmLabel="휴지통으로"
         danger
         pending={dialogBusy}
         error={dialogError}

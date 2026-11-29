@@ -40,7 +40,7 @@ export function LibraryDialog(props: { open: boolean; onClose: () => void; onAdd
       setTracks((prev) => prev?.filter((x) => x.id !== t.id) ?? null);
       setPicked((p) => p.filter((x) => x !== t.id));
     } catch (e) {
-      setError(e instanceof ApiRequestError ? e.message : '삭제하지 못했어요.');
+      setError(e instanceof ApiRequestError ? e.message : '휴지통으로 옮기지 못했어요.');
     }
   }
 
@@ -91,8 +91,8 @@ export function LibraryDialog(props: { open: boolean; onClose: () => void; onAdd
                     <button
                       type="button"
                       onClick={() => void remove(t)}
-                      aria-label={`${t.title} 내 음악에서 삭제`}
-                      title="내 음악에서 삭제"
+                      aria-label={`${t.title} 휴지통으로`}
+                      title="휴지통으로 (30일 동안 복원 가능)"
                       className="flex size-9 items-center justify-center rounded-lg text-text-3 hover:bg-line hover:text-text"
                     >
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>

@@ -87,7 +87,7 @@ rendersRouter.post('/', async (req, res) => {
   const result = await prisma.$transaction(async (tx) => {
     // 프로젝트 행을 잠가 같은 프로젝트의 렌더 요청이 동시에 두 개 생기지 않게 한다
     const locked = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM projects WHERE id = ${projectId}::uuid AND user_id = ${user.id}::uuid FOR UPDATE`;
+      SELECT id FROM projects WHERE id = ${projectId}::uuid AND user_id = ${user.id}::uuid AND deleted_at IS NULL FOR UPDATE`;
     if (locked.length === 0) throw new HttpError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없어요.');
 
     const active = await tx.renderJob.findFirst({
@@ -111,7 +111,7 @@ rendersRouter.post('/', async (req, res) => {
     // 배경 이미지: 설정에 있는데 지워졌으면(있으면 안 되지만) 단색으로 만들지 않고 알린다
     let background: RenderSnapshot['background'] = null;
     if (settings.background.assetId) {
-      const asset = await tx.asset.findFirst({ where: { id: settings.background.assetId, userId: user.id } });
+      const asset = await tx.asset.findFirst({ where: { id: settings.background.assetId, userId: user.id, deletedAt: null } });
       if (!asset) throw new HttpError(400, 'BACKGROUND_MISSING', '배경 이미지를 찾을 수 없어요. 편집기에서 배경을 다시 골라 주세요.');
       background = { storageKey: asset.storageKey, mimeType: asset.mimeType };
     }
@@ -181,7 +181,7 @@ projectRendersRouter.get('/', async (req, res) => {
   const user = currentUser(req);
   const projectId = (req.params as { id?: string }).id;
   if (!isUuid(projectId)) throw new HttpError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없어요.');
-  const owned = await prisma.project.count({ where: { id: projectId, userId: user.id } });
+  const owned = await prisma.project.count({ where: { id: projectId, userId: user.id, deletedAt: null } });
   if (!owned) throw new HttpError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없어요.');
   const jobs = await prisma.renderJob.findMany({
     where: { projectId },

@@ -195,8 +195,8 @@ function ImageLibraryDialog(props: { open: boolean; currentId: string | null; on
                     <button
                       type="button"
                       onClick={() => void remove(a)}
-                      aria-label={`${a.width}×${a.height} 이미지 삭제`}
-                      title="삭제"
+                      aria-label={`${a.width}×${a.height} 이미지 휴지통으로`}
+                      title="휴지통으로 (30일 동안 복원 가능)"
                       className="flex size-8 items-center justify-center rounded-md text-text-3 hover:bg-line hover:text-text"
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>

@@ -34,7 +34,7 @@ const ptNotFound = () => new HttpError(404, 'PROJECT_TRACK_NOT_FOUND', '프로�
 async function lockOwnedProject(tx: Tx, userId: string, projectId: unknown): Promise<string> {
   if (!isUuid(projectId)) throw projectNotFound();
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM projects WHERE id = ${projectId}::uuid AND user_id = ${userId}::uuid FOR UPDATE`;
+    SELECT id FROM projects WHERE id = ${projectId}::uuid AND user_id = ${userId}::uuid AND deleted_at IS NULL FOR UPDATE`;
   if (rows.length === 0) throw projectNotFound();
   return projectId;
 }
@@ -71,7 +71,7 @@ projectTracksRouter.post('/', async (req, res) => {
 
     // 내 음악만 넣을 수 있다
     const unique = [...new Set(input.trackIds)];
-    const owned = await tx.track.count({ where: { id: { in: unique }, userId: user.id } });
+    const owned = await tx.track.count({ where: { id: { in: unique }, userId: user.id, deletedAt: null } });
     if (owned !== unique.length) throw new HttpError(404, 'TRACK_NOT_FOUND', '음악을 찾을 수 없어요.');
 
     const agg = await tx.projectTrack.aggregate({ where: { projectId }, _count: true, _max: { sortOrder: true } });

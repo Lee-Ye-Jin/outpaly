@@ -23,6 +23,12 @@ export function AppHeader() {
       <div className="flex-1" />
       {user && (
         <>
+          <Link to="/trash" className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm text-text-2 hover:bg-panel-2 hover:text-text">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+            </svg>
+            휴지통
+          </Link>
           <span className="hidden max-w-[16rem] truncate text-sm text-text-2 sm:inline" title={user.email}>
             {user.displayName ?? user.email}
           </span>

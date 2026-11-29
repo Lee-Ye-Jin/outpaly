@@ -250,7 +250,7 @@ describe('배경 이미지 (Phase 5)', () => {
 });
 
 describe('정리', () => {
-  it('프로젝트를 지우면 렌더 결과 MP4 파일도 지운다', async () => {
+  it('프로젝트를 휴지통에 넣으면 MP4 는 남고, 영구 삭제하면 MP4 파일도 지운다', async () => {
     const { agent } = await signedInAgent(app);
     const { projectId } = await projectWithTracks(agent);
     const { body } = await agent.post('/api/renders').send({ projectId }).expect(201);
@@ -258,7 +258,19 @@ describe('정리', () => {
     const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
     expect(await store.stat(out.storageKey)).not.toBeNull();
     await agent.delete(`/api/projects/${projectId}`).expect(204);
+    expect(await store.stat(out.storageKey)).not.toBeNull(); // 휴지통: 복원할 수 있게 남긴다
+    await agent.delete(`/api/trash/projects/${projectId}`).expect(204);
     expect(await store.stat(out.storageKey)).toBeNull();
+  });
+
+  it('렌더 중인 프로젝트를 휴지통에 넣으면 그 렌더는 취소된다', async () => {
+    const { agent } = await signedInAgent(app);
+    const { projectId } = await projectWithTracks(agent);
+    const { body } = await agent.post('/api/renders').send({ projectId }).expect(201);
+    await agent.delete(`/api/projects/${projectId}`).expect(204);
+    const job = await prisma.renderJob.findUniqueOrThrow({ where: { id: body.render.id } });
+    expect(job.status).toBe('CANCELLED');
+    expect(await worker.runOnce()).toBe(false);
   });
 });
 
@@ -285,23 +297,18 @@ describe('렌더 요청 규칙', () => {
     await agent.post(`/api/renders/${body.render.id}/cancel`).expect(200);
   });
 
-  it('렌더 대기 중에는 그 곡을 내 음악에서 지울 수 없다', async () => {
+  it('렌더가 쓰는 중인 곡은 휴지통에는 넣을 수 있지만 영구 삭제는 할 수 없다', async () => {
     const { agent } = await signedInAgent(app);
-    const { projectId, trackIds } = await projectWithTracks(agent);
-    const { body } = await agent.post('/api/renders').send({ projectId }).expect(201);
-    await agent.delete(`/api/projects/${projectId}`).expect(204); // 프로젝트를 지워도 (렌더 작업도 CASCADE 로 지워짐)
-    // 프로젝트와 함께 렌더 작업이 지워졌으므로 이제는 지울 수 있다
-    expect((await agent.delete(`/api/tracks/${trackIds[0]}`)).status).toBe(204);
-
-    const p2 = await projectWithTracks(agent);
-    const r2 = await agent.post('/api/renders').send({ projectId: p2.projectId }).expect(201);
-    const pts = (await agent.get(`/api/projects/${p2.projectId}`)).body.project.tracks;
-    await agent.delete(`/api/projects/${p2.projectId}/tracks/${pts[0].id}`).expect(200); // 프로젝트에서는 뺐지만
-    const res = await agent.delete(`/api/tracks/${p2.trackIds[0]}`); // 렌더가 쓰는 중
+    const p = await projectWithTracks(agent);
+    const r = await agent.post('/api/renders').send({ projectId: p.projectId }).expect(201);
+    const pts = (await agent.get(`/api/projects/${p.projectId}`)).body.project.tracks;
+    await agent.delete(`/api/projects/${p.projectId}/tracks/${pts[0].id}`).expect(200); // 프로젝트에서는 뺐지만
+    expect((await agent.delete(`/api/tracks/${p.trackIds[0]}`)).status).toBe(204); // 휴지통으로는 OK (파일은 남음)
+    const res = await agent.delete(`/api/trash/tracks/${p.trackIds[0]}`); // 렌더가 쓰는 중
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('TRACK_IN_RENDER');
-    await agent.post(`/api/renders/${r2.body.render.id}/cancel`).expect(200);
-    expect(body.render.id).toBeDefined();
+    await agent.post(`/api/renders/${r.body.render.id}/cancel`).expect(200);
+    expect((await agent.delete(`/api/trash/tracks/${p.trackIds[0]}`)).status).toBe(204);
   });
 
   it('다른 사용자는 남의 렌더를 보거나 취소·다운로드·요청할 수 없다', async () => {

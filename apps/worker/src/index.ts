@@ -6,13 +6,15 @@ import { LocalFileStore } from '@outpaly/storage';
 import { config } from './config.ts';
 import { registerFonts } from './render/fonts.ts';
 import { RenderWorker } from './worker.ts';
+import { purgeExpired } from '@outpaly/trash';
 
 registerFonts(config.FONT_DIR);
 
 const prisma = new PrismaClient();
+const store = new LocalFileStore(config.STORAGE_DIR);
 const worker = new RenderWorker({
   prisma,
-  store: new LocalFileStore(config.STORAGE_DIR),
+  store,
   ffmpegPath: config.FFMPEG_PATH,
   workDir: config.RENDER_WORK_DIR,
   workerId: config.WORKER_ID,
@@ -22,12 +24,27 @@ const worker = new RenderWorker({
 });
 
 let stopping = false;
+
+// 휴지통 자동 비우기: 30일 지난 것을 한 시간에 한 번 영구 삭제 (렌더 작업 사이에)
+const PURGE_EVERY_MS = 60 * 60 * 1000;
+let lastPurge = 0;
+async function maybePurge() {
+  if (Date.now() - lastPurge < PURGE_EVERY_MS) return;
+  lastPurge = Date.now();
+  try {
+    const r = await purgeExpired(prisma, store);
+    if (r.purged + r.skipped > 0) console.log(`휴지통 자동 비우기: ${r.purged}개 삭제, ${r.skipped}개 건너뜀 (사용 중)`);
+  } catch (e) {
+    console.error('휴지통 자동 비우기 실패', e);
+  }
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function loop() {
   console.log(`OutPaly worker ${config.WORKER_ID} 시작 · 저장소 ${config.STORAGE_DIR}`);
   while (!stopping) {
     try {
+      await maybePurge();
       const didWork = await worker.runOnce();
       if (!didWork) await sleep(config.WORKER_POLL_MS);
     } catch (e) {

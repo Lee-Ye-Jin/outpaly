@@ -14,6 +14,7 @@
     "@outpaly/editor-core": "*",
     "@outpaly/shared": "*",
     "@outpaly/storage": "*",
+    "@outpaly/trash": "*",
     "@prisma/client": "^6.19.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",

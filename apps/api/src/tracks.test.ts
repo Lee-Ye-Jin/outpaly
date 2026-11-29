@@ -218,7 +218,7 @@ describe('다른 사용자 차단', () => {
 });
 
 describe('음악 삭제', () => {
-  it('프로젝트에서 쓰는 중이면 409, 빼고 나면 삭제되고 파일도 지워진다', async () => {
+  it('프로젝트에서 쓰는 중이면 409, 빼고 나면 휴지통으로 가고, 영구 삭제하면 파일도 지워진다', async () => {
     const { agent } = await signedInAgent(app);
     const projectId = await newProject(agent);
     const t = (await uploadTrack(agent, makeWav(2), 'audio/wav', 'a.wav')).body.track;
@@ -231,6 +231,9 @@ describe('음악 삭제', () => {
 
     await agent.delete(`/api/projects/${projectId}/tracks/${pt.id}`).expect(200);
     expect((await agent.delete(`/api/tracks/${t.id}`)).status).toBe(204);
+    expect(await storage.stat(storageKey)).not.toBeNull(); // 휴지통: 파일은 남는다
+    expect((await agent.get('/api/tracks')).body.tracks).toEqual([]); // 내 음악에서는 사라진다
+    expect((await agent.delete(`/api/trash/tracks/${t.id}`)).status).toBe(204);
     expect(await storage.stat(storageKey)).toBeNull();
   });
 });

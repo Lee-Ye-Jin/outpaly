@@ -16,7 +16,6 @@ import {
   type ProjectSummary
 } from '@outpaly/shared';
 import { prisma } from '../../lib/prisma.ts';
-import { storage } from '../../lib/storage/index.ts';
 import { isUuid, parseBody } from '../../lib/validate.ts';
 import { HttpError } from '../../middleware/error.ts';
 import { currentUser, requireAuth } from '../../middleware/auth.ts';
@@ -24,6 +23,8 @@ import { toProjectTrackDto } from '../tracks/dto.ts';
 import { projectTracksRouter } from './project-tracks.routes.ts';
 import { projectRendersRouter } from '../renders/renders.routes.ts';
 import { findOwnedAsset } from '../assets/assets.routes.ts';
+import { trashProject } from '@outpaly/trash';
+import { toHttpError } from '../trash/trash.routes.ts';
 
 export const projectsRouter = Router();
 projectsRouter.use(requireAuth);
@@ -70,7 +71,7 @@ const notFound = () => new HttpError(404, 'PROJECT_NOT_FOUND', '프로젝트를 
 /** 내 프로젝트만 찾는다. 없거나 남의 것이면 404 */
 export async function findOwnedProject(userId: string, id: unknown) {
   if (!isUuid(id)) throw notFound();
-  const project = await prisma.project.findFirst({ where: { id, userId }, include: withTracks });
+  const project = await prisma.project.findFirst({ where: { id, userId, deletedAt: null }, include: withTracks });
   if (!project) throw notFound();
   return project;
 }
@@ -78,7 +79,7 @@ export async function findOwnedProject(userId: string, id: unknown) {
 projectsRouter.get('/', async (req, res) => {
   const user = currentUser(req);
   const projects = await prisma.project.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, deletedAt: null },
     orderBy: { updatedAt: 'desc' },
     include: withTracks
   });
@@ -120,6 +121,7 @@ projectsRouter.patch('/:id', async (req, res) => {
     where: {
       id,
       userId: user.id,
+      deletedAt: null,
       ...(input.expectedRevision !== undefined ? { revision: input.expectedRevision } : {})
     },
     data: {
@@ -130,7 +132,7 @@ projectsRouter.patch('/:id', async (req, res) => {
     }
   });
 
-  const current = await prisma.project.findFirst({ where: { id, userId: user.id }, include: withTracks });
+  const current = await prisma.project.findFirst({ where: { id, userId: user.id, deletedAt: null }, include: withTracks });
   if (!current) throw notFound();
   if (result.count === 0) {
     const body: ProjectConflictResponse = {
@@ -148,16 +150,12 @@ projectsRouter.delete('/:id', async (req, res) => {
   const user = currentUser(req);
   const id = req.params.id;
   if (!isUuid(id)) throw notFound();
-  // project_tracks, render_jobs, render_outputs 는 CASCADE 로 함께 지워진다. 원본 음원(tracks)은 내 음악 목록에 남는다.
-  // 렌더 결과 MP4 파일은 DB 밖에 있으므로 키를 먼저 모아 두었다가 지운다.
-  const outputs = await prisma.renderOutput.findMany({
-    where: { renderJob: { projectId: id, userId: user.id } },
-    select: { storageKey: true }
-  });
-  const { count } = await prisma.project.deleteMany({ where: { id, userId: user.id } });
-  if (count === 0) throw notFound();
-  // 진행 중이던 렌더는 Worker 가 heartbeat 에서 "lost" 를 받고 멈춘다
-  await Promise.all(outputs.map((o) => storage.delete(o.storageKey).catch((e: unknown) => console.warn('렌더 파일 삭제 실패', o.storageKey, e))));
+  // 휴지통으로 (30일 동안 복원 가능). 영구 삭제는 /api/trash
+  try {
+    await trashProject(prisma, user.id, id);
+  } catch (e) {
+    throw toHttpError(e, 'projects');
+  }
   res.status(204).end();
 });
 
