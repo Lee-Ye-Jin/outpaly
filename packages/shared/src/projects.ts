@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ProjectSettings } from './project-doc.ts';
+import { ProjectKind, ProjectSettings } from './project-doc.ts';
 import type { ProjectTrackDto } from './tracks.ts';
 import type { RenderStatus } from './renders.ts';
 
@@ -9,7 +9,7 @@ const Title = z
   .min(1, { error: '제목을 입력해 주세요.' })
   .max(120, { error: '제목은 120자 이하여야 해요.' });
 
-export const CreateProjectInput = z.object({ title: Title });
+export const CreateProjectInput = z.object({ title: Title, kind: ProjectKind.optional() });
 export type CreateProjectInput = z.input<typeof CreateProjectInput>;
 
 export const UpdateProjectInput = z

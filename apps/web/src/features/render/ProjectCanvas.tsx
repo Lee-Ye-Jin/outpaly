@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { effectiveBackground, type ProjectDoc } from '@outpaly/shared';
+import { albumArtAssetId, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { drawFrame, type FrameLayout } from '@outpaly/render-core';
 import { assetsApi } from '../../services/assets-api.ts';
 import { useFonts } from './useFontsReady.ts';
@@ -26,27 +26,35 @@ export function ProjectCanvas({ doc, current = -1, pixelWidth, className, style,
   // 실제로 그릴 글자가 든 글자 묶음을 받는다 (제목·부제는 제목 글꼴, 곡 제목·시각은 트랙리스트 글꼴)
   const titleFonts = useFonts([doc.titleLayer.font], `${doc.titleLayer.text}${doc.titleLayer.subtitle}…`);
   const listFonts = useFonts([doc.tracklistLayer.font], `${doc.tracks.map((t) => t.displayTitle).join('')}0123456789:…`);
-  const fontsReady = titleFonts.ready && listFonts.ready;
-  const fontsVersion = titleFonts.version + listFonts.version;
+  const lyricsMode = doc.kind === 'lyrics';
+  // 가사 글꼴은 화면에 띄울 수 있는 모든 줄의 글자 (재생하면서 줄이 바뀔 때마다 기다리지 않게)
+  const lyricFonts = useFonts(lyricsMode ? [doc.lyricsLayer.font] : [], lyricsMode ? doc.lyricsLayer.lines.map((l) => l.text).join('') + '…' : '');
+  const fontsReady = titleFonts.ready && listFonts.ready && lyricFonts.ready;
+  const fontsVersion = titleFonts.version + listFonts.version + lyricFonts.version;
   // 지금 곡의 배경 (곡별 배경이 없으면 프로젝트 배경)
   const assetId = effectiveBackground(doc, current).assetId;
   const bg = useImage(assetId ? assetsApi.fileUrl(assetId) : null);
+  // 가사 영상의 앨범아트 (따로 고르지 않았으면 배경과 같은 이미지 → 같은 캐시를 쓴다)
+  const artId = lyricsMode && doc.albumArtLayer.visible ? albumArtAssetId(doc) : null;
+  const art = useImage(artId && artId !== assetId ? assetsApi.fileUrl(artId) : null);
   const width = pixelWidth ?? doc.output.width;
   const height = Math.round((width * doc.output.height) / doc.output.width);
 
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
     // 배경 이미지가 아직 오는 중이면 기다린다 (단색 → 이미지로 깜빡이지 않게). 실패하면 단색으로 그린다
-    if (!ctx || !fontsReady || bg.status === 'loading') return;
+    if (!ctx || !fontsReady || bg.status === 'loading' || art.status === 'loading') return;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, width, height);
     // drawFrame 은 doc.output 크기의 캔버스를 가정하므로, 작은 캔버스에는 비율만큼 미리 줄인다
     ctx.scale(width / doc.output.width, width / doc.output.width);
-    const layout = drawFrame<HTMLImageElement>(ctx, doc, current, bg.status === 'ready' ? bg.image : null);
+    const images = (id: string) =>
+      id === assetId && bg.status === 'ready' ? bg.image : id === artId && art.status === 'ready' ? art.image : null;
+    const layout = drawFrame<HTMLImageElement>(ctx, doc, current, images);
     ctx.restore();
     onLayoutRef.current?.(layout);
-  }, [doc, current, fontsReady, fontsVersion, width, height, bg]);
+  }, [doc, current, fontsReady, fontsVersion, width, height, bg, art, assetId, artId]);
 
   return (
     <canvas

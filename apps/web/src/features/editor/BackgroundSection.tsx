@@ -107,6 +107,7 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
           <Range label="확대" value={bg.zoom} min={1} max={3} step={0.05} format={times} onChange={(zoom) => onChange({ zoom })} />
           <Range label="가로 위치" value={bg.focusX} min={0} max={1} step={0.01} format={pct} onChange={(focusX) => onChange({ focusX })} />
           <Range label="세로 위치" value={bg.focusY} min={0} max={1} step={0.01} format={pct} onChange={(focusY) => onChange({ focusY })} />
+          <Range label="흐리게" value={bg.blur} min={0} max={60} step={1} format={(v) => (v === 0 ? '끔' : `${v}px`)} onChange={(blur) => onChange({ blur })} />
         </>
       )}
       <ColorInput label={bg.assetId ? '여백 색' : '배경색'} value={bg.color} onChange={(color) => onChange({ color })} />
@@ -126,7 +127,7 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
 }
 
 /** 내가 올린 이미지에서 고르기. 쓰지 않는 이미지는 여기서 지운다 */
-function ImageLibraryDialog(props: { open: boolean; currentId: string | null; onClose: () => void; onPick: (a: AssetDto) => void }) {
+export function ImageLibraryDialog(props: { open: boolean; currentId: string | null; onClose: () => void; onPick: (a: AssetDto) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [assets, setAssets] = useState<AssetDto[] | null>(null);
@@ -185,7 +186,7 @@ function ImageLibraryDialog(props: { open: boolean; currentId: string | null; on
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
               {assets?.map((a) => (
                 <li key={a.id} className={`overflow-hidden rounded-xl border ${a.id === props.currentId ? 'border-accent' : 'border-line'}`}>
-                  <button type="button" onClick={() => props.onPick(a)} className="block w-full" aria-label={`${a.width}×${a.height} 이미지 배경으로 쓰기`}>
+                  <button type="button" onClick={() => props.onPick(a)} className="block w-full" aria-label={`${a.width}×${a.height} 이미지 고르기`}>
                     <img src={a.url} alt="" className="aspect-video w-full bg-panel-2 object-cover" loading="lazy" />
                   </button>
                   <div className="flex items-center gap-1 px-2 py-1 text-xs text-text-2">

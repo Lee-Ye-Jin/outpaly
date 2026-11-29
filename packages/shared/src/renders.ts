@@ -34,7 +34,7 @@ export interface RenderSnapshot {
   doc: ProjectDoc;
   /** project_tracks.id → 원본 파일 */
   sources: Record<string, { storageKey: string; mimeType: string }>;
-  /** 배경 이미지 원본: assets.id → 파일 (프로젝트 배경 + 곡별 배경) */
+  /** 그릴 이미지 원본: assets.id → 파일 (프로젝트 배경 + 곡별 배경 + 앨범아트) */
   backgrounds?: Record<string, RenderBackgroundSource>;
   /** 예전 형식 (곡별 배경 이전): 프로젝트 배경 하나 */
   background?: RenderBackgroundSource | null;

@@ -8,6 +8,8 @@ interface Props {
   pt: ProjectTrackDto;
   /** 곡 배경을 켤 때 시작점으로 복사하는 프로젝트 배경 */
   projectBackground: BackgroundSettings;
+  /** 가사 영상은 곡이 하나라 곡별 배경이 없다 (디자인 탭의 배경을 쓴다) */
+  allowBackground?: boolean;
   index: number;
   onChange: (patch: UpdateProjectTrackInput) => void;
   onRemove: () => void;
@@ -51,7 +53,7 @@ function TimeField(props: { label: string; seconds: number; onCommit: (s: number
   );
 }
 
-export function TrackSettingsPanel({ pt, projectBackground, index, onChange, onRemove, onPreview }: Props) {
+export function TrackSettingsPanel({ pt, projectBackground, allowBackground = true, index, onChange, onRemove, onPreview }: Props) {
   const duration = pt.track.duration;
   const end = pt.trimEnd ?? duration;
   const played = playedDuration({ sourceDuration: duration, trimStart: pt.trimStart, trimEnd: pt.trimEnd, gapAfter: 0 });
@@ -71,7 +73,7 @@ export function TrackSettingsPanel({ pt, projectBackground, index, onChange, onR
   return (
     <div className="flex flex-col gap-5 p-5">
       <p className="text-xs text-text-2">
-        {index + 1}번 곡 · 원본 {formatTime(duration)} · 영상에서 {formatTime(played)}
+        {allowBackground ? `${index + 1}번 곡 · ` : ''}원본 {formatTime(duration)} · 영상에서 {formatTime(played)}
       </p>
 
       <Section title="표시 정보">
@@ -107,7 +109,8 @@ export function TrackSettingsPanel({ pt, projectBackground, index, onChange, onR
         </div>
       </Section>
 
-      <div className="flex flex-col gap-3">
+      {allowBackground && (
+        <div className="flex flex-col gap-3">
         <Toggle
           label="이 곡만 다른 배경"
           checked={pt.background !== null}
@@ -119,7 +122,8 @@ export function TrackSettingsPanel({ pt, projectBackground, index, onChange, onR
         ) : (
           <p className="text-xs text-text-3">지금은 프로젝트 배경(디자인 탭)을 써요.</p>
         )}
-      </div>
+        </div>
+      )}
 
       <Section title="소리">
         <Range
@@ -144,7 +148,7 @@ export function TrackSettingsPanel({ pt, projectBackground, index, onChange, onR
       </Section>
 
       <button type="button" onClick={onRemove} className="min-h-10 rounded-lg border border-[#4A2A22] text-sm text-[#FF9B85] hover:bg-[#4A2A22]/30">
-        이 곡을 플레이리스트에서 빼기
+        {allowBackground ? '이 곡을 플레이리스트에서 빼기' : '이 곡 빼기 (가사는 남아요)'}
       </button>
       <p className="-mt-5 text-xs text-text-3">원본 파일은 내 음악에 남아요.</p>
     </div>

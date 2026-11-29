@@ -21,7 +21,8 @@ export interface PlayerState {
   error: string | null;
 }
 
-const TICK_MS = 100;
+// 가사 싱크를 맞출 때 미리보기가 늦게 바뀌지 않도록 짧게
+const TICK_MS = 50;
 
 export class PlaylistPlayer {
   private audio = new Audio();
@@ -34,6 +35,8 @@ export class PlaylistPlayer {
   /** 곡 뒤 무음 중이면 무음이 끝나는 시각 (performance.now 기준) */
   private gapEndsAt: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** 재생 속도 (가사 싱크를 천천히 맞출 때). 곡 뒤 무음 길이에는 적용하지 않는다 */
+  private rate = 1;
 
   constructor(private readonly onChange: (s: PlayerState) => void) {
     this.audio.preload = 'auto';
@@ -102,6 +105,19 @@ export class PlaylistPlayer {
     this.emit();
   }
 
+  setRate(rate: number) {
+    this.rate = rate;
+    this.audio.defaultPlaybackRate = rate;
+    this.audio.playbackRate = rate;
+  }
+
+  /** 지금 재생 위치 (영상 기준 초). 50ms 마다 갱신되는 time 과 달리 audio 에서 바로 읽는다 (가사 싱크 탭용) */
+  now(): number {
+    const track = this.tracks[this.index];
+    if (!this.playing || !track || this.gapEndsAt !== null) return this.time;
+    return (this.starts[this.index] ?? 0) + Math.max(0, this.audio.currentTime - track.trimStart);
+  }
+
   destroy() {
     this.pause();
     this.audio.removeAttribute('src');
@@ -137,6 +153,8 @@ export class PlaylistPlayer {
     this.gapEndsAt = null;
     if (!this.audio.src.endsWith(track.src)) this.audio.src = track.src;
     this.audio.currentTime = track.trimStart + offset;
+    this.audio.defaultPlaybackRate = this.rate;
+    this.audio.playbackRate = this.rate;
     this.audio.volume = gainToVolume(track.gain);
     this.audio.play().catch((e: unknown) => {
       if (e instanceof DOMException && e.name === 'AbortError') return; // 곡을 빨리 넘길 때 생기는 정상적인 중단

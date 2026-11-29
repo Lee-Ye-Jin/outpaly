@@ -9,7 +9,8 @@ import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import {
   AddProjectTracksInput,
-  MAX_TRACKS_PER_PROJECT,
+  maxTracksFor,
+  projectKindOf,
   MIN_TRIMMED_SECONDS,
   ReorderProjectTracksInput,
   UpdateProjectTrackInput,
@@ -75,8 +76,15 @@ projectTracksRouter.post('/', async (req, res) => {
     if (owned !== unique.length) throw new HttpError(404, 'TRACK_NOT_FOUND', '음악을 찾을 수 없어요.');
 
     const agg = await tx.projectTrack.aggregate({ where: { projectId }, _count: true, _max: { sortOrder: true } });
-    if (agg._count + input.trackIds.length > MAX_TRACKS_PER_PROJECT) {
-      throw new HttpError(400, 'TOO_MANY_TRACKS', `한 프로젝트에는 최대 ${MAX_TRACKS_PER_PROJECT}곡까지 넣을 수 있어요.`);
+    const { settings } = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true } });
+    const kind = projectKindOf(settings);
+    const max = maxTracksFor(kind);
+    if (agg._count + input.trackIds.length > max) {
+      throw new HttpError(
+        400,
+        'TOO_MANY_TRACKS',
+        kind === 'lyrics' ? '가사 영상에는 한 곡만 넣을 수 있어요. 지금 곡을 뺀 뒤 다시 추가해 주세요.' : `한 프로젝트에는 최대 ${max}곡까지 넣을 수 있어요.`
+      );
     }
     const start = (agg._max.sortOrder ?? -1) + 1;
     await tx.projectTrack.createMany({

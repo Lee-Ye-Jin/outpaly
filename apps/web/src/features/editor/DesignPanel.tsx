@@ -1,7 +1,8 @@
-import type { ProjectSettings, TextAlign } from '@outpaly/shared';
+import { createDefaultSettings, type ProjectSettings, type TextAlign } from '@outpaly/shared';
 import type { FrameLayout } from '@outpaly/render-core';
 import { ColorInput, FontSelect, Range, Section, Segmented, TextInput, Toggle } from './controls.tsx';
 import { BackgroundSection } from './BackgroundSection.tsx';
+import { AlbumArtSection, LyricsStyleSection } from './LyricsDesign.tsx';
 
 type Update = (recipe: (s: ProjectSettings) => ProjectSettings) => void;
 
@@ -30,6 +31,8 @@ export function DesignPanel({ settings: s, update, layout }: { settings: Project
 
   const ll = s.tracklistLayer;
   const custom = ll.box !== null;
+  const lyrics = s.kind === 'lyrics';
+  const titleHome = createDefaultSettings('', s.kind).titleLayer;
 
   return (
     <div className="flex flex-col gap-5 p-5">
@@ -56,20 +59,23 @@ export function DesignPanel({ settings: s, update, layout }: { settings: Project
 
       <BackgroundSection bg={s.background} onChange={bg} />
 
-      <Section title="제목">
-        <Toggle label="화면에 제목 표시" checked={s.titleLayer.visible} onChange={(visible) => title({ visible })} />
-        <TextInput label="영상 제목" value={s.titleLayer.text} maxLength={120} onChange={(text) => title({ text })} />
+      {lyrics && <AlbumArtSection settings={s} update={update} />}
+      {lyrics && <LyricsStyleSection settings={s} update={update} />}
+
+      <Section title={lyrics ? '곡 정보' : '제목'}>
+        <Toggle label={lyrics ? '화면에 곡 제목·아티스트 표시' : '화면에 제목 표시'} checked={s.titleLayer.visible} onChange={(visible) => title({ visible })} />
+        <TextInput label={lyrics ? '곡 제목' : '영상 제목'} value={s.titleLayer.text} maxLength={120} onChange={(text) => title({ text })} />
         <TextInput
-          label="부제"
+          label={lyrics ? '아티스트' : '부제'}
           value={s.titleLayer.subtitle}
           maxLength={200}
-          placeholder="예: 공부할 때 틀어두는 플레이리스트"
+          placeholder={lyrics ? '예: 가수 이름' : '예: 공부할 때 틀어두는 플레이리스트'}
           onChange={(subtitle) => title({ subtitle })}
         />
         <FontSelect label="글꼴" value={s.titleLayer.font} onChange={(font) => title({ font })} />
         <Range label="크기" value={s.titleLayer.size} min={24} max={200} step={2} format={px} onChange={(size) => title({ size })} />
         <Range
-          label="부제 크기"
+          label={lyrics ? '아티스트 크기' : '부제 크기'}
           value={s.titleLayer.subtitleSize}
           min={12}
           max={100}
@@ -82,13 +88,14 @@ export function DesignPanel({ settings: s, update, layout }: { settings: Project
         <Toggle label="글자 그림자 (밝은 배경에서 잘 보이게)" checked={s.titleLayer.shadow} onChange={(shadow) => title({ shadow })} />
         <button
           type="button"
-          onClick={() => title({ position: { x: 0.05, y: 0.09 }, align: 'left' })}
+          onClick={() => title({ position: titleHome.position, align: titleHome.align })}
           className="min-h-9 self-start rounded-lg px-1 text-[13px] text-text-2 hover:text-text"
         >
-          제목 위치 처음으로
+          {lyrics ? '곡 정보 위치 처음으로' : '제목 위치 처음으로'}
         </button>
       </Section>
 
+      {!lyrics && (
       <Section title="트랙리스트">
         <Toggle label="화면에 트랙리스트 표시" checked={ll.visible} onChange={(visible) => list({ visible })} />
         <Segmented
@@ -133,6 +140,7 @@ export function DesignPanel({ settings: s, update, layout }: { settings: Project
         <ColorInput label="색" value={ll.color} onChange={(color) => list({ color })} />
         <Toggle label="글자 그림자" checked={ll.shadow} onChange={(shadow) => list({ shadow })} />
       </Section>
+      )}
     </div>
   );
 }

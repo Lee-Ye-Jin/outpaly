@@ -57,6 +57,13 @@ function recorder(scale = 1) {
     drawImage() {
       calls.push({ op: 'image', shadowBlur: ctx.shadowBlur, shadowColor: ctx.shadowColor });
     },
+    beginPath() {},
+    moveTo() {},
+    arcTo() {},
+    arc() {},
+    closePath() {},
+    clip() {},
+    fill() {},
     getTransform: () => ({ a: scale, b: 0 })
   };
   return { ctx, calls };
@@ -115,7 +122,14 @@ function textRecorder() {
       texts.push({ text, x, y });
     },
     measureText: (t) => ({ width: t.length * 10 }),
-    drawImage() {}
+    drawImage() {},
+    beginPath() {},
+    moveTo() {},
+    arcTo() {},
+    arc() {},
+    closePath() {},
+    clip() {},
+    fill() {}
   };
   return { ctx, texts };
 }
@@ -189,5 +203,50 @@ describe('drawFrame 배치', () => {
     expect(layout.title!.x + layout.title!.w / 2).toBeCloseTo(960);
     const title = texts.find((t) => t.text === '가운데')!;
     expect(title.x + 30 / 2).toBeCloseTo(960); // 짧은 제목도 가운데
+  });
+});
+
+describe('가사 영상', () => {
+  const lyrics = (lines: string[], tweak: (s: ReturnType<typeof createDefaultSettings>) => void = () => {}): ProjectDoc => {
+    const s = createDefaultSettings('가사', 'lyrics');
+    s.lyricsLayer.lines = lines.map((text, i) => ({ time: i * 5, text }));
+    tweak(s);
+    return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
+  };
+
+  it('지금 줄을 칸 가운데에, 앞뒤 줄을 위아래에 그린다', () => {
+    const { ctx, texts } = textRecorder();
+    const layout = drawFrame(ctx, lyrics(['첫째', '둘째', '셋째', '넷째']), 1, null);
+    expect(texts.map((t) => t.text)).toEqual(['둘째', '셋째', '첫째']);
+    const y = (text: string) => texts.find((t) => t.text === text)!.y;
+    expect(y('첫째')).toBeLessThan(y('둘째'));
+    expect(y('셋째')).toBeGreaterThan(y('둘째'));
+    // 지금 줄의 세로 가운데 = box.y (0.5 → 540)
+    expect(Math.abs(y('둘째') + 56 * 0.575 - 540)).toBeLessThan(2);
+    expect(layout.lyrics!.y + layout.lyrics!.h / 2).toBeCloseTo(540);
+    expect(layout.tracklist).toBeNull();
+  });
+
+  it('첫 줄 전(-1)에는 앞으로 나올 줄만, 앞뒤 줄 0 이면 아무것도 없다', () => {
+    const a = textRecorder();
+    drawFrame(a.ctx, lyrics(['첫째', '둘째']), -1, null);
+    expect(a.texts.map((t) => t.text)).toEqual(['첫째']);
+    const b = textRecorder();
+    drawFrame(b.ctx, lyrics(['첫째', '둘째'], (s) => (s.lyricsLayer.contextLines = 0)), -1, null);
+    expect(b.texts).toEqual([]);
+  });
+
+  it('긴 줄은 칸 너비에 맞춰 줄바꿈한다', () => {
+    const { ctx, texts } = textRecorder();
+    // 가짜 글꼴은 글자당 10px, 칸 너비 0.1 × 1920 = 192px
+    drawFrame(ctx, lyrics(['아주 긴 가사 한 줄을 여러 줄로 나눠서 보여 줘야 해요'], (s) => (s.lyricsLayer.box.width = 0.1)), 0, null);
+    expect(texts.length).toBeGreaterThan(1);
+    for (const t of texts) expect(t.text.length * 10).toBeLessThanOrEqual(192);
+  });
+
+  it('플레이리스트에서는 가사를 그리지 않는다', () => {
+    const { ctx, texts } = textRecorder();
+    drawFrame(ctx, withTracks(2, (s) => (s.lyricsLayer.lines = [{ time: 0, text: '가사' }])), 0, null);
+    expect(texts.some((t) => t.text === '가사')).toBe(false);
   });
 });

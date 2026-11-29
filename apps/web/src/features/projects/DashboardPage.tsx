@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { CreateProjectInput, type ProjectSummary } from '@outpaly/shared';
+import { CreateProjectInput, DEFAULT_PROJECT_TITLE, type ProjectKind, type ProjectSummary } from '@outpaly/shared';
 import { AppHeader } from '../../components/AppHeader.tsx';
 import { ConfirmDialog, PromptDialog } from '../../components/Dialog.tsx';
 import { useAuth } from '../auth/AuthContext.tsx';
@@ -26,7 +26,7 @@ export function DashboardPage() {
   const { state: auth } = useAuth();
   const navigate = useNavigate();
   const [list, setList] = useState<ListState>({ kind: 'loading' });
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<ProjectKind | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Pending>({ kind: 'none' });
   const [dialogBusy, setDialogBusy] = useState(false);
@@ -62,15 +62,15 @@ export function DashboardPage() {
     setDialogBusy(false);
   }
 
-  async function onCreate() {
-    setCreating(true);
+  async function onCreate(kind: ProjectKind) {
+    setCreating(kind);
     setNotice(null);
     try {
-      const { project } = await projectsApi.create({ title: '새 플레이리스트' });
+      const { project } = await projectsApi.create({ title: DEFAULT_PROJECT_TITLE[kind], kind });
       navigate(`/projects/${project.id}`);
     } catch (e) {
       setNotice(messageOf(e, '프로젝트를 만들지 못했어요.'));
-      setCreating(false);
+      setCreating(null);
     }
   }
 
@@ -125,20 +125,32 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex-1">
             <h1 className="font-display text-3xl font-bold tracking-tight">내 프로젝트</h1>
-            <p className="mt-1.5 text-text-2">{name}님, 음악을 모아 플레이리스트 영상으로 만들어요.</p>
+            <p className="mt-1.5 text-text-2">{name}님, 음악을 모아 플레이리스트 영상이나 가사 영상으로 만들어요.</p>
           </div>
           <StorageMeter usage={usage} compact />
-          <button
-            type="button"
-            onClick={onCreate}
-            disabled={creating}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-5 font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            {creating ? '만드는 중…' : '새 플레이리스트'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void onCreate('lyrics')}
+              disabled={creating !== null}
+              title="한 곡 + 가사 (앨범아트, 흐린 배경)"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-4 font-semibold hover:bg-panel-2 disabled:opacity-60"
+            >
+              {creating === 'lyrics' ? '만드는 중…' : '새 가사 영상'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void onCreate('playlist')}
+              disabled={creating !== null}
+              title="여러 곡 + 트랙리스트"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-5 font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {creating === 'playlist' ? '만드는 중…' : '새 플레이리스트'}
+            </button>
+          </div>
         </div>
 
         {notice && (
@@ -160,7 +172,7 @@ export function DashboardPage() {
         {list.kind === 'ready' && list.projects.length === 0 && (
           <div className="rounded-2xl border border-dashed border-line-strong px-6 py-14 text-center">
             <p className="font-medium">아직 프로젝트가 없어요.</p>
-            <p className="mt-1 text-sm text-text-2">"새 플레이리스트"를 눌러 첫 영상을 만들어 보세요.</p>
+            <p className="mt-1 text-sm text-text-2">"새 플레이리스트"(여러 곡) 또는 "새 가사 영상"(한 곡 + 가사)으로 첫 영상을 만들어 보세요.</p>
           </div>
         )}
         {list.kind === 'ready' && list.projects.length > 0 && (

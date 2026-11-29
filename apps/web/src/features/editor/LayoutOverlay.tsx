@@ -1,4 +1,4 @@
-// 미리보기 위에서 제목·트랙리스트를 끌어 옮기는 손잡이.
+// 미리보기 위에서 제목·트랙리스트(가사 영상: 앨범아트·가사)를 끌어 옮기는 손잡이.
 // - 좌표는 모두 drawFrame 과 같은 1920x1080 기준. 화면에 보이는 크기와의 비율만 곱한다
 // - 화면 가운데·가장자리(5% 여백) 근처에서는 맞춤선에 붙는다 (Alt 를 누르고 끌면 붙지 않음)
 // - 키보드: 손잡이에 포커스 → 화살표 0.5% (Shift 와 함께 5%)
@@ -15,7 +15,10 @@ const SNAP = 14; // 기준 좌표에서 이만큼 가까우면 붙는다
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 type Update = (recipe: (s: ProjectSettings) => ProjectSettings) => void;
-type Kind = 'title' | 'tracklist' | 'tracklist-width';
+type Box = 'title' | 'tracklist' | 'albumArt' | 'lyrics';
+type Kind = Box | 'tracklist-width' | 'lyrics-width';
+/** 너비 손잡이가 바꾸는 칸 */
+const boxOf = (k: Kind): Box => (k === 'tracklist-width' ? 'tracklist' : k === 'lyrics-width' ? 'lyrics' : k);
 
 /** 사각형의 왼쪽·가운데·오른쪽 (또는 위·가운데·아래) 중 맞춤선에 가장 가까운 것에 붙인다 */
 function snap(start: number, size: number, guides: number[]): { value: number; guide: number | null } {
@@ -56,8 +59,23 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
     });
   };
 
+  const rectOf = (k: Kind): Rect | null => layout?.[boxOf(k)] ?? null;
+
   /** 사각형을 저장 형식으로 */
-  const apply = (kind: Kind, r: Rect) => (s: ProjectSettings): ProjectSettings => {
+  const apply = (kind: Box, r: Rect) => (s: ProjectSettings): ProjectSettings => {
+    if (kind === 'albumArt') {
+      return {
+        ...s,
+        albumArtLayer: { ...s.albumArtLayer, position: { x: clamp((r.x + r.w / 2) / W, 0, 1), y: clamp((r.y + r.h / 2) / H, 0, 1) } }
+      };
+    }
+    if (kind === 'lyrics') {
+      const x = clamp(r.x / W, 0, 0.95);
+      return {
+        ...s,
+        lyricsLayer: { ...s.lyricsLayer, box: { x, y: clamp((r.y + r.h / 2) / H, 0, 1), width: clamp(r.w / W, 0.1, 1 - x) } }
+      };
+    }
     if (kind === 'title') {
       return {
         ...s,
@@ -75,7 +93,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
   };
 
   function onPointerDown(e: PointerEvent, kind: Kind) {
-    const rect = kind === 'title' ? layout?.title : layout?.tracklist;
+    const rect = rectOf(kind);
     const el = ref.current;
     if (!rect || !el || e.button !== 0) return;
     e.preventDefault();
@@ -92,7 +110,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
     const dy = (e.clientY - d.sy) * d.scale;
     const free = e.altKey;
 
-    if (d.kind === 'tracklist-width') {
+    if (d.kind === 'tracklist-width' || d.kind === 'lyrics-width') {
       let right = d.start.x + d.start.w + dx;
       let gx: number | null = null;
       if (!free) {
@@ -101,7 +119,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
         gx = s.guide;
       }
       setGuides({ x: gx, y: null });
-      schedule(apply('tracklist', { ...d.start, w: Math.max(W * 0.1, right - d.start.x) }));
+      schedule(apply(boxOf(d.kind), { ...d.start, w: Math.max(W * 0.1, right - d.start.x) }));
       return;
     }
 
@@ -118,7 +136,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
       gy = sy.guide;
     }
     setGuides({ x: gx, y: gy });
-    schedule(apply(d.kind, { ...d.start, x, y }));
+    schedule(apply(boxOf(d.kind), { ...d.start, x, y }));
   }
 
   function onPointerUp() {
@@ -128,17 +146,17 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
   }
 
   function onKeyDown(e: KeyboardEvent, kind: Kind) {
-    const rect = kind === 'title' ? layout?.title : layout?.tracklist;
+    const rect = rectOf(kind);
     if (!rect) return;
     const step = e.shiftKey ? 0.05 : 0.005;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const m = moves[e.key];
     if (!m) return;
     e.preventDefault();
-    if (kind === 'tracklist-width') {
-      update(apply('tracklist', { ...rect, w: Math.max(W * 0.1, rect.w + m[0] * step * W) }));
+    if (kind === 'tracklist-width' || kind === 'lyrics-width') {
+      update(apply(boxOf(kind), { ...rect, w: Math.max(W * 0.1, rect.w + m[0] * step * W) }));
     } else {
-      update(apply(kind, { ...rect, x: rect.x + m[0] * step * W, y: rect.y + m[1] * step * H }));
+      update(apply(boxOf(kind), { ...rect, x: rect.x + m[0] * step * W, y: rect.y + m[1] * step * H }));
     }
   }
 
@@ -149,7 +167,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
     height: `${(r.h / H) * 100}%`
   });
 
-  const handle = (kind: 'title' | 'tracklist', r: Rect, label: string) => (
+  const handle = (kind: Box, r: Rect, label: string) => (
     <div
       role="button"
       tabIndex={0}
@@ -165,21 +183,21 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
       }`}
       style={pos(r)}
     >
-      {kind === 'tracklist' && (
+      {(kind === 'tracklist' || kind === 'lyrics') && (
         <div
           role="slider"
           tabIndex={0}
-          aria-label="트랙리스트 너비 (끌거나 좌우 화살표)"
+          aria-label={label + ' 너비 (끌거나 좌우 화살표)'}
           aria-valuemin={10}
           aria-valuemax={100}
           aria-valuenow={Math.round((r.w / W) * 100)}
-          onPointerDown={(e) => onPointerDown(e, 'tracklist-width')}
+          onPointerDown={(e) => onPointerDown(e, kind === 'lyrics' ? 'lyrics-width' : 'tracklist-width')}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onKeyDown={(e) => {
             e.stopPropagation();
-            onKeyDown(e, 'tracklist-width');
+            onKeyDown(e, kind === 'lyrics' ? 'lyrics-width' : 'tracklist-width');
           }}
           className="absolute top-1/2 -right-2 h-8 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border border-white/70 bg-black/50 focus-visible:outline-2 focus-visible:outline-accent"
         />
@@ -193,6 +211,8 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
       {guides.y !== null && <div aria-hidden className="absolute inset-x-0 h-px bg-accent" style={{ top: `${(guides.y / H) * 100}%` }} />}
       {layout?.title && settings.titleLayer.visible && handle('title', layout.title, '제목')}
       {layout?.tracklist && settings.tracklistLayer.visible && handle('tracklist', layout.tracklist, '트랙리스트')}
+      {layout?.albumArt && handle('albumArt', layout.albumArt, '앨범아트')}
+      {layout?.lyrics && handle('lyrics', layout.lyrics, '가사')}
     </div>
   );
 }

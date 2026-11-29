@@ -9,6 +9,7 @@ import {
   ProjectSettings,
   UpdateProjectInput,
   createDefaultSettings,
+  projectKindOf,
   type ProjectConflictResponse,
   type ProjectDetail,
   type ProjectListResponse,
@@ -43,7 +44,7 @@ function readSettings(p: Project): ProjectSettings {
   const r = ProjectSettings.safeParse(p.settings);
   if (r.success) return r.data;
   console.warn(`project ${p.id}: settings 형식 오류, 기본값 사용`, r.error.issues[0]);
-  return createDefaultSettings(p.title);
+  return createDefaultSettings(p.title, projectKindOf(p.settings));
 }
 
 function toSummary(p: ProjectWithTracks): ProjectSummary {
@@ -91,7 +92,7 @@ projectsRouter.post('/', async (req, res) => {
   const user = currentUser(req);
   const input = parseBody(CreateProjectInput, req.body);
   const project = await prisma.project.create({
-    data: { userId: user.id, title: input.title, settings: createDefaultSettings(input.title) },
+    data: { userId: user.id, title: input.title, settings: createDefaultSettings(input.title, input.kind ?? 'playlist') },
     include: withTracks
   });
   const body: ProjectResponse = { project: toDetail(project) };
@@ -110,10 +111,21 @@ projectsRouter.patch('/:id', async (req, res) => {
   if (!isUuid(id)) throw notFound();
   const input = parseBody(UpdateProjectInput, req.body);
 
-  // 배경 이미지는 내 것만 (남의 이미지 id 를 넣어 그 사람의 사진으로 영상을 만들지 못하게)
-  const assetId = input.settings?.background.assetId;
-  if (assetId && !(await findOwnedAsset(user.id, assetId))) {
-    throw new HttpError(400, 'VALIDATION', '배경 이미지를 찾을 수 없어요. 다시 골라 주세요.', 'settings.background.assetId');
+  if (input.settings) {
+    // 종류(플레이리스트/가사 영상)는 만든 뒤 바꿀 수 없다 (곡 수 제한·화면 구성이 다르다)
+    const stored = await prisma.project.findFirst({ where: { id, userId: user.id, deletedAt: null }, select: { settings: true } });
+    if (!stored) throw notFound();
+    if (input.settings.kind !== projectKindOf(stored.settings)) {
+      throw new HttpError(400, 'VALIDATION', '프로젝트 종류는 바꿀 수 없어요.', 'settings.kind');
+    }
+    // 이미지는 내 것만 (남의 이미지 id 를 넣어 그 사람의 사진으로 영상을 만들지 못하게)
+    const images: [string | null, string, string][] = [
+      [input.settings.background.assetId, 'settings.background.assetId', '배경 이미지를 찾을 수 없어요. 다시 골라 주세요.'],
+      [input.settings.albumArtLayer.assetId, 'settings.albumArtLayer.assetId', '앨범아트 이미지를 찾을 수 없어요. 다시 골라 주세요.']
+    ];
+    for (const [assetId, field, message] of images) {
+      if (assetId && !(await findOwnedAsset(user.id, assetId))) throw new HttpError(400, 'VALIDATION', message, field);
+    }
   }
 
   // 조건부 갱신: expectedRevision 이 있으면 서버 값과 같을 때만 쓴다 (낙관적 동시성 제어)

@@ -24,8 +24,8 @@ export const BackgroundSettings = z.object({
   fit: z.enum(['cover', 'contain']),
   color: hexColor,
   dim: z.number().min(0).max(0.8),
-  /** 아직 쓰지 않음 (브라우저·서버 결과를 똑같이 맞추는 방법을 정한 뒤 구현) */
-  blur: z.number().min(0).max(20),
+  /** 흐리게 (1920x1080 기준 px). 브라우저·서버 모두 canvas filter blur() 로 그린다 */
+  blur: z.number().min(0).max(60),
   /** 확대 (1 = 맞춤 크기) */
   zoom: z.number().min(1).max(3).default(1),
   /** 이미지가 화면보다 클 때 보일 위치. 0 = 왼쪽/위, 0.5 = 가운데, 1 = 오른쪽/아래 */
@@ -76,13 +76,90 @@ export const TracklistLayer = z.object({
   align: TextAlign.default('left')
 });
 
+/** playlist: 여러 곡 + 트랙리스트, lyrics: 한 곡 + 가사 (만든 뒤에는 바꿀 수 없다) */
+export const ProjectKind = z.enum(['playlist', 'lyrics']);
+export type ProjectKind = z.infer<typeof ProjectKind>;
+
+/** DB 의 settings(JSON) 에서 종류만 읽는다. 없거나 이상하면 플레이리스트 */
+export function projectKindOf(settings: unknown): ProjectKind {
+  return (settings as { kind?: unknown } | null)?.kind === 'lyrics' ? 'lyrics' : 'playlist';
+}
+
+/** 가사 영상에 넣을 수 있는 곡 수 */
+export const MAX_TRACKS_LYRICS = 1;
+export const MAX_LYRIC_LINES = 500;
+
+/** 가사 한 줄. time 은 원곡 기준 초 (.lrc 와 같은 기준, 구간을 잘라도 그대로). null = 아직 싱크 안 맞춤 */
+export const LyricLine = z.object({
+  time: z.number().min(0).max(36_000).nullable(),
+  text: z.string().max(200)
+});
+export type LyricLine = z.infer<typeof LyricLine>;
+
+export const LyricsLayer = z.object({
+  visible: z.boolean(),
+  lines: z.array(LyricLine).max(MAX_LYRIC_LINES),
+  font: FontId,
+  /** 지금 줄 글자 크기 (1920x1080 기준 px). 앞뒤 줄은 0.8배 */
+  size: z.number().min(20).max(140),
+  color: hexColor,
+  /** 지금 부르는 줄 색 */
+  highlightColor: hexColor,
+  shadow: z.boolean(),
+  align: TextAlign,
+  /** 가사 칸. x·width 는 화면 비율, y 는 지금 줄의 세로 가운데 (화면 비율) */
+  box: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), width: z.number().min(0.1).max(1) }),
+  /** 지금 줄 앞뒤로 흐리게 보여 줄 줄 수 */
+  contextLines: z.number().int().min(0).max(3),
+  lineSpacing: z.number().min(0.6).max(2.5)
+});
+export type LyricsLayer = z.infer<typeof LyricsLayer>;
+
+export const AlbumArtLayer = z.object({
+  visible: z.boolean(),
+  /** 앨범아트 이미지 (assets.id). null = 배경 이미지와 같은 이미지 */
+  assetId: z.string().uuid().nullable(),
+  shape: z.enum(['square', 'rounded', 'circle']),
+  /** 한 변 길이 (화면 높이 비율) */
+  size: z.number().min(0.1).max(0.9),
+  /** 가운데 위치 (화면 비율) */
+  position: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+  shadow: z.boolean()
+});
+export type AlbumArtLayer = z.infer<typeof AlbumArtLayer>;
+
+export function defaultLyricsLayer(): LyricsLayer {
+  return {
+    visible: true,
+    lines: [],
+    font: 'noto-sans-kr',
+    size: 56,
+    color: '#FFFFFF',
+    highlightColor: '#FFFFFF',
+    shadow: true,
+    align: 'left',
+    box: { x: 0.5, y: 0.5, width: 0.44 },
+    contextLines: 1,
+    lineSpacing: 1
+  };
+}
+
+export function defaultAlbumArtLayer(): AlbumArtLayer {
+  return { visible: true, assetId: null, shape: 'rounded', size: 0.5, position: { x: 0.27, y: 0.45 }, shadow: true };
+}
+
 /** projects.settings(JSONB) 에 저장되는 부분. 곡 목록은 project_tracks 테이블에 따로 저장한다. */
 export const ProjectSettings = z.object({
   version: z.literal(1),
+  /** 가사 영상 이전에 만든 프로젝트는 모두 플레이리스트 */
+  kind: ProjectKind.default('playlist'),
   output: OutputSettings,
   background: BackgroundSettings,
   titleLayer: TitleLayer,
-  tracklistLayer: TracklistLayer
+  tracklistLayer: TracklistLayer,
+  /** 가사 영상에서만 그린다 */
+  lyricsLayer: LyricsLayer.default(defaultLyricsLayer),
+  albumArtLayer: AlbumArtLayer.default(defaultAlbumArtLayer)
 });
 export type ProjectSettings = z.infer<typeof ProjectSettings>;
 
@@ -103,14 +180,34 @@ export const ProjectTrackDoc = z.object({
 });
 export type ProjectTrackDoc = z.infer<typeof ProjectTrackDoc>;
 
-/** i 번째 곡 화면에 실제로 쓸 배경 (곡 배경 → 프로젝트 배경). 범위 밖이면 프로젝트 배경 */
-export function effectiveBackground(doc: { background: ProjectSettings['background']; tracks: readonly { background?: ProjectSettings['background'] | null }[] }, index: number) {
+type BackgroundDoc = {
+  kind?: ProjectKind;
+  background: ProjectSettings['background'];
+  tracks: readonly { background?: ProjectSettings['background'] | null }[];
+};
+
+/**
+ * i 번째 곡 화면에 실제로 쓸 배경 (곡 배경 → 프로젝트 배경). 범위 밖이면 프로젝트 배경.
+ * 가사 영상은 곡이 하나라 항상 프로젝트 배경 (index 가 곡이 아니라 가사 줄 번호다)
+ */
+export function effectiveBackground(doc: BackgroundDoc, index: number) {
+  if (doc.kind === 'lyrics') return doc.background;
   return doc.tracks[index]?.background ?? doc.background;
 }
 
-/** 이 문서가 쓰는 배경 이미지 id 전부 (프로젝트 + 곡별) */
-export function backgroundAssetIds(doc: { background: ProjectSettings['background']; tracks: readonly { background?: ProjectSettings['background'] | null }[] }): string[] {
-  const ids = [doc.background.assetId, ...doc.tracks.map((t) => t.background?.assetId ?? null)];
+/** 앨범아트로 그릴 이미지 id (따로 고르지 않았으면 배경 이미지) */
+export function albumArtAssetId(doc: { background: ProjectSettings['background']; albumArtLayer: AlbumArtLayer }): string | null {
+  return doc.albumArtLayer.assetId ?? doc.background.assetId;
+}
+
+/** 이 문서가 그리는 이미지 id 전부 (프로젝트 배경 + 곡별 배경 + 가사 영상의 앨범아트) */
+export function imageAssetIds(doc: BackgroundDoc & { albumArtLayer?: AlbumArtLayer }): string[] {
+  const ids = [doc.background.assetId];
+  if (doc.kind === 'lyrics') {
+    if (doc.albumArtLayer?.visible) ids.push(doc.albumArtLayer.assetId);
+  } else {
+    ids.push(...doc.tracks.map((t) => t.background?.assetId ?? null));
+  }
   return [...new Set(ids.filter((v): v is string => typeof v === 'string'))];
 }
 
@@ -121,9 +218,25 @@ export const ProjectDoc = ProjectSettings.extend({
 });
 export type ProjectDoc = z.infer<typeof ProjectDoc>;
 
-export function createDefaultSettings(title = '새 플레이리스트'): ProjectSettings {
+export const DEFAULT_PROJECT_TITLE: Record<ProjectKind, string> = { playlist: '새 플레이리스트', lyrics: '새 가사 영상' };
+
+export function createDefaultSettings(title = '새 플레이리스트', kind: ProjectKind = 'playlist'): ProjectSettings {
+  const s = createPlaylistSettings(title);
+  if (kind === 'playlist') return s;
+  // 가사 영상: 왼쪽에 앨범아트, 그 아래 곡 제목·아티스트, 오른쪽에 가사. 배경은 같은 이미지를 흐리게
+  return {
+    ...s,
+    kind,
+    background: { ...s.background, blur: 40, dim: 0.45 },
+    titleLayer: { ...s.titleLayer, text: '', subtitle: '', size: 44, subtitleSize: 30, align: 'center', position: { x: 0.27, y: 0.75 } },
+    tracklistLayer: { ...s.tracklistLayer, visible: false }
+  };
+}
+
+function createPlaylistSettings(title: string): ProjectSettings {
   return {
     version: 1,
+    kind: 'playlist',
     output: { width: 1920, height: 1080, fps: 30 },
     background: { assetId: null, fit: 'cover', color: '#101014', dim: 0.3, blur: 0, zoom: 1, focusX: 0.5, focusY: 0.5 },
     titleLayer: {
@@ -151,7 +264,9 @@ export function createDefaultSettings(title = '새 플레이리스트'): Project
       columns: null,
       lineSpacing: 1,
       align: 'left'
-    }
+    },
+    lyricsLayer: defaultLyricsLayer(),
+    albumArtLayer: defaultAlbumArtLayer()
   };
 }
 

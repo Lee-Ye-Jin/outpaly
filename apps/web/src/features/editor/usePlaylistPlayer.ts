@@ -39,6 +39,8 @@ export function usePlaylistPlayer(tracks: ProjectTrackDto[]) {
     toggle: () => ref.current?.toggle(),
     seek: (t: number) => ref.current?.seek(t),
     playFrom: (t: number) => ref.current?.play(t),
-    pause: () => ref.current?.pause()
+    pause: () => ref.current?.pause(),
+    now: () => ref.current?.now() ?? state.time,
+    setRate: (r: number) => ref.current?.setRate(r)
   };
 }

@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createDefaultSettings } from '@outpaly/shared';
 import { createApp } from './app.ts';
 import { prisma } from './lib/prisma.ts';
-import { signedInAgent } from '../test/helpers.ts';
+import { makeImage, signedInAgent, uploadAsset } from '../test/helpers.ts';
 
 const app = createApp();
 afterAll(() => prisma.$disconnect());
@@ -156,5 +156,68 @@ describe('손상된 settings', () => {
     const res = await agent.get(`/api/projects/${p.id}`);
     expect(res.status).toBe(200);
     expect(res.body.project.settings).toEqual(createDefaultSettings('깨진 설정'));
+  });
+});
+
+describe('가사 영상 프로젝트', () => {
+  it('종류를 골라 만들고, 만든 뒤에는 종류를 바꿀 수 없다', async () => {
+    const { agent } = await signedInAgent(app);
+    const p = (await agent.post('/api/projects').send({ title: '가사', kind: 'lyrics' }).expect(201)).body.project;
+    expect(p.settings.kind).toBe('lyrics');
+    expect(p.settings.tracklistLayer.visible).toBe(false);
+    expect(p.settings.lyricsLayer.lines).toEqual([]);
+    // 종류를 안 주면 플레이리스트
+    expect((await newProject(agent)).settings.kind).toBe('playlist');
+
+    const changed = await agent.patch(`/api/projects/${p.id}`).send({ settings: { ...p.settings, kind: 'playlist' } });
+    expect(changed.status).toBe(400);
+    expect(changed.body.error.field).toBe('settings.kind');
+
+    // 가사 저장·불러오기
+    const lines = [
+      { time: 1.25, text: '첫 줄' },
+      { time: null, text: '아직 안 맞춘 줄' }
+    ];
+    await agent
+      .patch(`/api/projects/${p.id}`)
+      .send({ settings: { ...p.settings, lyricsLayer: { ...p.settings.lyricsLayer, lines } } })
+      .expect(200);
+    expect((await agent.get(`/api/projects/${p.id}`)).body.project.settings.lyricsLayer.lines).toEqual(lines);
+  });
+
+  it('가사 영상 이전에 저장된 프로젝트도 플레이리스트로 그대로 열린다', async () => {
+    const { agent } = await signedInAgent(app);
+    const p = await newProject(agent);
+    const { kind: _k, lyricsLayer: _l, albumArtLayer: _a, ...old } = createDefaultSettings('예전');
+    await prisma.project.update({ where: { id: p.id }, data: { settings: old } });
+    const opened = (await agent.get(`/api/projects/${p.id}`)).body.project.settings;
+    expect(opened.kind).toBe('playlist');
+    expect(opened.background).toEqual(old.background);
+    expect(opened.albumArtLayer.assetId).toBeNull();
+  });
+
+  it('남의 이미지를 앨범아트로 쓸 수 없다', async () => {
+    const a = await signedInAgent(app);
+    const b = await signedInAgent(app);
+    const theirs = (await uploadAsset(b.agent, await makeImage('png', 64, 36, '#ff0000'), 'image/png')).body.asset;
+    const p = (await a.agent.post('/api/projects').send({ title: '가사', kind: 'lyrics' })).body.project;
+    const res = await a.agent
+      .patch(`/api/projects/${p.id}`)
+      .send({ settings: { ...p.settings, albumArtLayer: { ...p.settings.albumArtLayer, assetId: theirs.id } } });
+    expect(res.status).toBe(400);
+    expect(res.body.error.field).toBe('settings.albumArtLayer.assetId');
+  });
+
+  it('앨범아트로만 쓰는 이미지도 휴지통에 넣을 수 없다', async () => {
+    const { agent } = await signedInAgent(app);
+    const art = (await uploadAsset(agent, await makeImage('png', 64, 36, '#00ff00'), 'image/png')).body.asset;
+    const p = (await agent.post('/api/projects').send({ title: '앨범', kind: 'lyrics' })).body.project;
+    await agent
+      .patch(`/api/projects/${p.id}`)
+      .send({ settings: { ...p.settings, albumArtLayer: { ...p.settings.albumArtLayer, assetId: art.id } } })
+      .expect(200);
+    const res = await agent.delete(`/api/assets/${art.id}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toContain('앨범');
   });
 });

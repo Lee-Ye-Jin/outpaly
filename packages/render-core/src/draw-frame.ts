@@ -2,7 +2,7 @@
 // spikes/ffmpeg-render/src/draw-frame.mjs 를 옮긴 것. 좌표는 1920x1080 기준 (1cqw = 19.2px).
 
 import { computeStarts, formatTime } from '@outpaly/editor-core';
-import { effectiveBackground, type ProjectDoc } from '@outpaly/shared';
+import { albumArtAssetId, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { browserFonts, type FontResolver, type FontWeight } from './fonts.ts';
 import type { FontId } from '@outpaly/shared';
 
@@ -29,6 +29,15 @@ export interface FrameContext<I extends FrameImage = FrameImage> {
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { width: number };
   drawImage(image: I, dx: number, dy: number, dw: number, dh: number): void;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, r: number): void;
+  arc(x: number, y: number, r: number, start: number, end: number): void;
+  closePath(): void;
+  clip(): void;
+  fill(): void;
+  /** 흐린 배경. 브라우저(Chrome·Firefox)와 @napi-rs/canvas 가 지원한다. 없는 브라우저에서는 흐리지 않게 보인다 */
+  filter?: string;
   shadowColor: string;
   shadowBlur: number;
   shadowOffsetX: number;
@@ -84,6 +93,54 @@ export interface Rect {
 export interface FrameLayout {
   title: Rect | null;
   tracklist: Rect | null;
+  /** 가사 영상: 앨범아트 */
+  albumArt: Rect | null;
+  /** 가사 영상: 가사 칸. 세로 가운데가 지금 줄의 가운데(lyricsLayer.box.y) */
+  lyrics: Rect | null;
+}
+
+/** 그릴 이미지: 한 장(배경)을 주거나, assets.id 로 찾는 함수를 준다 */
+export type FrameImages<I> = I | null | ((assetId: string) => I | null);
+
+/** 가사 한 줄을 칸 너비에 맞춰 줄바꿈 (띄어쓰기 기준, 한 단어가 너무 길면 글자 단위). 최대 3줄, 넘치면 … */
+export function wrapText(ctx: Pick<FrameContext, 'measureText'>, text: string, maxWidth: number, maxRows = 3): string[] {
+  if (!text) return [];
+  const rows: string[] = [];
+  let row = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const candidate = row ? `${row} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      row = candidate;
+      continue;
+    }
+    if (row) rows.push(row);
+    // 한 단어가 칸보다 길면 글자 단위로 자른다
+    let piece = '';
+    for (const ch of word) {
+      if (piece && ctx.measureText(piece + ch).width > maxWidth) {
+        rows.push(piece);
+        piece = '';
+      }
+      piece += ch;
+    }
+    row = piece;
+  }
+  if (row) rows.push(row);
+  if (rows.length <= maxRows) return rows;
+  const kept = rows.slice(0, maxRows);
+  kept[maxRows - 1] = ellipsize(ctx, `${kept[maxRows - 1]} ${rows.slice(maxRows).join(' ')}`, maxWidth);
+  return kept;
+}
+
+/** 모서리가 둥근 사각형 경로 (roundRect 가 없는 환경도 있어 arcTo 로 그린다) */
+function roundedPath(ctx: FrameContext<never>, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 /** 트랙리스트 줄 높이 */
@@ -111,15 +168,16 @@ const alignedX = (align: 'left' | 'center' | 'right', anchorOrLeft: number, boxW
  * @param ctx      캔버스 컨텍스트. 캔버스 크기는 doc.output 과 같아야 한다.
  * @param doc      그릴 프로젝트
  * @param current  지금 나오는 곡 인덱스 (강조용, -1 이면 강조 없음)
- * @param bgImage  배경 이미지 (없으면 단색)
+ *                 가사 영상이면 지금 띄울 가사 줄 (-1 이면 첫 줄 전)
+ * @param images   이미지 (한 장이면 배경으로, 함수면 assets.id 로 찾는다)
  * @param fonts    글꼴 이름 규칙. 브라우저는 기본값, Worker 는 serverFonts
- * @returns        제목·트랙리스트가 그려진 위치
+ * @returns        제목·트랙리스트 등이 그려진 위치
  */
 export function drawFrame<I extends FrameImage>(
   ctx: FrameContext<I>,
   doc: ProjectDoc,
   current: number,
-  bgImage: I | null,
+  images: FrameImages<I>,
   fonts: FontResolver = browserFonts
 ): FrameLayout {
   const font = (id: FontId, weight: FontWeight, size: number) => {
@@ -130,7 +188,14 @@ export function drawFrame<I extends FrameImage>(
   const { titleLayer: tl, tracklistLayer: ll } = doc;
   // 곡마다 배경이 다를 수 있다 (없으면 프로젝트 배경). bgImage 는 그 배경의 이미지
   const bg = effectiveBackground(doc, current);
-  const layout: FrameLayout = { title: null, tracklist: null };
+  const lyricsMode = doc.kind === 'lyrics';
+  const lookup = (id: string | null): I | null => {
+    if (!id) return null;
+    if (typeof images === 'function') return images(id);
+    return id === bg.assetId ? images : null; // 한 장만 받았으면 배경 이미지
+  };
+  const bgImage = lookup(bg.assetId);
+  const layout: FrameLayout = { title: null, tracklist: null, albumArt: null, lyrics: null };
 
   ctx.save();
   ctx.scale(k, k);
@@ -156,7 +221,17 @@ export function drawFrame<I extends FrameImage>(
   ctx.fillRect(0, 0, BASE_W, BASE_H);
   if (bgImage) {
     const r = backgroundRect(bgImage, bg);
-    ctx.drawImage(bgImage, r.x, r.y, r.w, r.h);
+    if (bg.blur > 0 && 'filter' in ctx) {
+      // 흐림 반경은 변환(scale)을 따르지 않으므로 실제 픽셀 비율을 곱한다 (썸네일도 같은 정도로 흐리게)
+      ctx.save();
+      ctx.filter = `blur(${bg.blur * px}px)`;
+      // 화면 채우기면 가장자리가 어둡게 번지지 않도록 흐림 반경만큼 크게 그린다
+      const m = bg.fit === 'cover' ? bg.blur * 2 : 0;
+      ctx.drawImage(bgImage, r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m);
+      ctx.restore();
+    } else {
+      ctx.drawImage(bgImage, r.x, r.y, r.w, r.h);
+    }
   }
   if (bg.dim > 0) {
     ctx.fillStyle = `rgba(0,0,0,${bg.dim})`;
@@ -165,8 +240,44 @@ export function drawFrame<I extends FrameImage>(
 
   ctx.textBaseline = 'top';
 
+  // 앨범아트 (가사 영상): 정사각형으로 가운데를 잘라 그린다
+  const art = doc.albumArtLayer;
+  const artImage = lyricsMode && art.visible ? lookup(albumArtAssetId(doc)) : null;
+  if (artImage) {
+    const size = art.size * BASE_H;
+    const x = art.position.x * BASE_W - size / 2;
+    const y = art.position.y * BASE_H - size / 2;
+    const path = () => {
+      if (art.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+        ctx.closePath();
+      } else {
+        roundedPath(ctx as unknown as FrameContext<never>, x, y, size, size, art.shape === 'rounded' ? size * 0.04 : 0);
+      }
+    };
+    if (art.shadow) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowBlur = size * 0.06 * px;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = size * 0.02 * px;
+      ctx.fillStyle = '#000';
+      path();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.save();
+    path();
+    ctx.clip();
+    const r = backgroundRect(artImage, { fit: 'cover', zoom: 1, focusX: 0.5, focusY: 0.5 }, { width: size, height: size });
+    ctx.drawImage(artImage, x + r.x, y + r.y, r.w, r.h);
+    ctx.restore();
+    layout.albumArt = { x, y, w: size, h: size };
+  }
+
   // 제목: position 은 정렬 기준점 (left = 왼쪽 끝, center = 가운데, right = 오른쪽 끝)
-  if (tl.visible) {
+  if (tl.visible && (tl.text || tl.subtitle)) {
     const ax = tl.position.x * BASE_W;
     const y = tl.position.y * BASE_H;
     const maxW = BASE_W * 0.9;
@@ -194,8 +305,59 @@ export function drawFrame<I extends FrameImage>(
     layout.title = { x: left, y, w: blockW, h: (sub ? subY + tl.subtitleSize * 1.25 : y + tl.size * 1.15) - y };
   }
 
-  // 트랙리스트
-  if (ll.visible && doc.tracks.length > 0) {
+  // 가사 (가사 영상): 지금 줄을 칸의 세로 가운데에, 앞뒤 줄은 작고 흐리게
+  const ly = doc.lyricsLayer;
+  if (lyricsMode && ly.visible && ly.lines.length > 0) {
+    const boxX = ly.box.x * BASE_W;
+    const boxW = Math.max(BASE_W * 0.05, Math.min(ly.box.width * BASE_W, BASE_W - boxX));
+    const cy = ly.box.y * BASE_H;
+    const rowH = (size: number) => size * 1.3 * ly.lineSpacing;
+    const gap = ly.size * 0.45 * ly.lineSpacing;
+    const block = (i: number, on: boolean) => {
+      const size = on ? ly.size : ly.size * 0.8;
+      ctx.font = font(ly.font, on ? 700 : 400, size);
+      const rows = wrapText(ctx, ly.lines[i]?.text ?? '', boxW);
+      return { on, size, rows, h: rows.length * rowH(size) };
+    };
+    const draw = (b: ReturnType<typeof block>, top: number, alpha: number) => {
+      ctx.font = font(ly.font, b.on ? 700 : 400, b.size);
+      ctx.fillStyle = b.on ? ly.highlightColor : ly.color;
+      ctx.globalAlpha = alpha;
+      b.rows.forEach((row, k) => {
+        const w = ctx.measureText(row).width;
+        // 줄 높이 안에서 글자를 세로 가운데에
+        ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), top + k * rowH(b.size) + (rowH(b.size) - b.size * 1.15) / 2);
+      });
+      ctx.globalAlpha = 1;
+    };
+    shadow(ly.shadow, ly.size);
+
+    const center = current >= 0 && current < ly.lines.length ? block(current, true) : null;
+    const centerH = center?.h ?? 0;
+    let top = cy - centerH / 2;
+    let bottom = cy + centerH / 2;
+    if (center) draw(center, top, 1);
+    // 뒤 줄은 아래로, 앞 줄은 위로 쌓는다. 빈 줄(간주)은 건너뛴다
+    for (let d = 1; d <= ly.contextLines && current + d < ly.lines.length; d++) {
+      const b = block(current + d, false);
+      if (b.h === 0) continue;
+      bottom += centerH > 0 || bottom > cy ? gap : 0;
+      draw(b, bottom, d === 1 ? 0.5 : 0.3);
+      bottom += b.h;
+    }
+    for (let d = 1; d <= ly.contextLines && current - d >= 0; d++) {
+      const b = block(current - d, false);
+      if (b.h === 0) continue;
+      top -= gap + b.h;
+      draw(b, top, d === 1 ? 0.5 : 0.3);
+    }
+    // 끌기 손잡이: 지금 줄 가운데를 기준으로 위아래 대칭 (최소 한 줄 높이)
+    const half = Math.max(cy - top, bottom - cy, rowH(ly.size) / 2);
+    layout.lyrics = { x: boxX, y: cy - half, w: boxW, h: half * 2 };
+  }
+
+  // 트랙리스트 (플레이리스트만)
+  if (!lyricsMode && ll.visible && doc.tracks.length > 0) {
     const starts = computeStarts(doc.tracks);
     const box = tracklistBox(ll, doc.tracks.length);
     const colGap = 3 * CQW;

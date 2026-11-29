@@ -144,7 +144,14 @@ export function ExportPage() {
           <h1 className="font-display text-[26px] font-bold">MP4 만들기</h1>
 
           <dl className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-3">
-            <Stat label="곡 수" value={`${project.trackCount}곡`} />
+            {project.settings.kind === 'lyrics' ? (
+              <Stat
+                label="가사 (시간 맞춤)"
+                value={`${project.settings.lyricsLayer.lines.filter((l) => l.time !== null).length}/${project.settings.lyricsLayer.lines.length}줄`}
+              />
+            ) : (
+              <Stat label="곡 수" value={`${project.trackCount}곡`} />
+            )}
             <Stat label="영상 길이" value={formatTime(project.totalDuration)} />
             <Stat label="출력" value={`${project.settings.output.width}×${project.settings.output.height}`} />
           </dl>
@@ -182,7 +189,7 @@ export function ExportPage() {
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4 rounded-2xl border border-line bg-panel p-6">
-          <Timestamps text={current?.output?.timestamps ?? null} />
+          {project.settings.kind !== 'lyrics' && <Timestamps text={current?.output?.timestamps ?? null} />}
           <h2 className="mt-2 text-[15px] font-semibold">이전 결과물</h2>
           {finished.length === 0 ? (
             <p className="text-sm text-text-3">아직 만든 영상이 없어요.</p>

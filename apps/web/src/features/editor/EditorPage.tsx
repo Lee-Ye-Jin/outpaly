@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useReducer, useState, type CSSProperties, type Dispatch } from 'react';
 import { Link, useParams } from 'react-router';
 import {
-  MAX_TRACKS_PER_PROJECT,
+  maxTracksFor,
   toProjectTrackDoc,
+  type LyricLine,
   type ProjectDetail,
   type ProjectDoc,
   type ProjectSettings,
   type ProjectTrackDoc
 } from '@outpaly/shared';
-import { computeStarts } from '@outpaly/editor-core';
+import { computeStarts, frameCurrentAt } from '@outpaly/editor-core';
 import { Logo } from '../../components/Logo.tsx';
 import { ApiRequestError, projectsApi } from '../../services/api.ts';
 import { ProjectCanvas } from '../render/ProjectCanvas.tsx';
 import { DesignPanel } from './DesignPanel.tsx';
 import { editorReducer, initEditor, saveStatus, titleError, type EditorAction, type EditorState } from './editor-state.ts';
 import { LibraryDialog } from './LibraryDialog.tsx';
+import { LyricsPanel } from './LyricsPanel.tsx';
 import { LayoutOverlay } from './LayoutOverlay.tsx';
 import { useActualSizePref, useDevicePixelRatio, usePreviewZoom } from './usePreviewScale.ts';
 import type { FrameLayout } from '@outpaly/render-core';
@@ -89,16 +91,22 @@ const PLACEHOLDER_TRACKS: ProjectTrackDoc[] = [214, 187, 242, 201, 228].map((d, 
   background: null
 }));
 
+// 가사를 넣기 전에 가사 칸의 모양을 볼 수 있도록 보여 주는 예시 (저장되지 않음)
+const PLACEHOLDER_LYRICS: LyricLine[] = ['가사를 넣으면', '이렇게 한 줄씩', '노래에 맞춰 바뀌어요'].map((text) => ({ time: null, text }));
+
 function Editor({ project }: { project: ProjectDetail }) {
   const [state, dispatch] = useReducer(editorReducer, project, initEditor);
   useAutosave(state, dispatch);
   const update = useCallback((recipe: (s: ProjectSettings) => ProjectSettings) => dispatch({ type: 'updateSettings', recipe }), []);
+  const lyricsMode = state.settings.kind === 'lyrics';
+  const maxTracks = maxTracksFor(state.settings.kind);
 
   // ---- 곡 ----
   const pts = useProjectTracks(project.id, project.tracks);
   const docs = useMemo(() => pts.tracks.map(toProjectTrackDoc), [pts.tracks]);
   const { add } = pts;
-  const uploads = useUploads(useCallback((uploaded) => add(uploaded.map((t) => t.id)), [add]));
+  const room = maxTracks - pts.tracks.length;
+  const uploads = useUploads(useCallback((uploaded) => add(uploaded.slice(0, Math.max(0, room)).map((t) => t.id)), [add, room]));
   const player = usePlaylistPlayer(pts.tracks);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'design' | 'track'>('design');
@@ -108,7 +116,9 @@ function Editor({ project }: { project: ProjectDetail }) {
   const dpr = useDevicePixelRatio();
   const { ref: frameRef, pct: zoomPct } = usePreviewZoom(state.settings.output.width, dpr);
 
-  const selectedIndex = pts.tracks.findIndex((t) => t.id === selectedId);
+  // 가사 영상은 곡이 하나뿐이라 늘 그 곡이 선택돼 있다
+  const effectiveSelectedId = lyricsMode ? (pts.tracks[0]?.id ?? null) : selectedId;
+  const selectedIndex = pts.tracks.findIndex((t) => t.id === effectiveSelectedId);
   const selected = selectedIndex >= 0 ? pts.tracks[selectedIndex] : undefined;
   const starts = useMemo(() => computeStarts(docs), [docs]);
 
@@ -119,14 +129,45 @@ function Editor({ project }: { project: ProjectDetail }) {
     if (i >= 0) player.seek(starts[i] ?? 0);
   }
 
+  // 가사 영상: 곡을 넣으면 곡 제목·아티스트를 화면 곡 정보에 채운다 (비어 있을 때만)
+  const firstTrack = docs[0];
+  useEffect(() => {
+    if (!lyricsMode || !firstTrack) return;
+    update((s) =>
+      s.titleLayer.text || s.titleLayer.subtitle
+        ? s
+        : { ...s, titleLayer: { ...s.titleLayer, text: firstTrack.displayTitle.slice(0, 120), subtitle: firstTrack.displayArtist } }
+    );
+  }, [lyricsMode, firstTrack?.id]);
+
+  const setLyricLines = useCallback((lines: LyricLine[]) => update((s) => ({ ...s, lyricsLayer: { ...s.lyricsLayer, lines } })), [update]);
+
   // ---- 미리보기 ----
-  const usingPlaceholder = docs.length === 0;
+  const usingPlaceholder = !lyricsMode && docs.length === 0;
+  const placeholderLyrics = lyricsMode && state.settings.lyricsLayer.lines.length === 0;
   const previewDoc = useMemo<ProjectDoc>(
-    () => ({ ...state.settings, title: state.title, tracks: usingPlaceholder ? PLACEHOLDER_TRACKS : docs }),
-    [state.settings, state.title, usingPlaceholder, docs]
+    () => ({
+      ...state.settings,
+      lyricsLayer: placeholderLyrics ? { ...state.settings.lyricsLayer, lines: PLACEHOLDER_LYRICS } : state.settings.lyricsLayer,
+      title: state.title,
+      tracks: usingPlaceholder ? PLACEHOLDER_TRACKS : docs
+    }),
+    [state.settings, state.title, usingPlaceholder, placeholderLyrics, docs]
   );
-  // 재생 위치의 곡을 강조. 재생 전에는 고른 곡
-  const highlight = usingPlaceholder ? 1 : player.index >= 0 ? player.index : selectedIndex;
+  const anySynced = state.settings.lyricsLayer.lines.some((l) => l.time !== null);
+  // 플레이리스트: 재생 위치의 곡을 강조, 재생 전에는 고른 곡.
+  // 가사 영상: 재생 위치의 가사 줄 (영상과 같은 계산). 아직 시간을 하나도 안 맞췄으면 모양을 볼 수 있게 첫 줄
+  const highlight = lyricsMode
+    ? placeholderLyrics
+      ? 1
+      : anySynced && docs.length > 0
+        ? frameCurrentAt(previewDoc, player.time)
+        : 0
+    : usingPlaceholder
+      ? 1
+      : player.index >= 0
+        ? player.index
+        : selectedIndex;
 
   return (
     // 넓은 화면: 편집기를 창 높이에 고정하고 양쪽 패널만 각자 스크롤. 좁은 화면: 위아래로 쌓고 페이지 스크롤
@@ -143,6 +184,28 @@ function Editor({ project }: { project: ProjectDetail }) {
       )}
 
       <div className="flex flex-1 flex-wrap items-stretch lg:min-h-0 lg:flex-nowrap">
+        {lyricsMode ? (
+          <LyricsPanel
+            track={docs[0]}
+            lines={state.settings.lyricsLayer.lines}
+            onChange={setLyricLines}
+            player={player}
+            meta={{ title: state.settings.titleLayer.text || state.title, artist: state.settings.titleLayer.subtitle }}
+            onImportMeta={(title, artist) =>
+              update((s) =>
+                s.titleLayer.text || s.titleLayer.subtitle || (!title && !artist)
+                  ? s
+                  : { ...s, titleLayer: { ...s.titleLayer, text: (title ?? '').slice(0, 120), subtitle: artist ?? '' } }
+              )
+            }
+            uploads={uploads.items}
+            onFiles={uploads.start}
+            onDismissUpload={uploads.dismiss}
+            onOpenLibrary={() => setLibraryOpen(true)}
+            onSelectTrack={() => setTab('track')}
+            onRemoveTrack={() => docs[0] && pts.remove(docs[0].id)}
+          />
+        ) : (
         <PlaylistPanel
           tracks={docs}
           selectedId={selectedId}
@@ -154,6 +217,7 @@ function Editor({ project }: { project: ProjectDetail }) {
           onDismissUpload={uploads.dismiss}
           onOpenLibrary={() => setLibraryOpen(true)}
         />
+        )}
 
         {/* 미리보기 칸: 넓은 화면에서는 남은 공간에 "미리보기 + 안내 + 재생 막대" 묶음을 통째로 맞춘다.
             묶음 너비 = min(칸 너비, (칸 높이 - 아래 줄들 높이) × 화면 비율) → 창이 낮아도 재생 막대까지 보이고, 사이가 벌어지지 않는다 */}
@@ -184,7 +248,9 @@ function Editor({ project }: { project: ProjectDetail }) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-text-3">
               <span>
-                제목·트랙리스트를 끌어서 옮길 수 있어요{usingPlaceholder ? ' · 곡이 없어서 예시 곡으로 보여 줘요' : ''}
+                {lyricsMode
+                  ? `앨범아트·가사·곡 정보를 끌어서 옮길 수 있어요${placeholderLyrics ? ' · 가사를 넣기 전이라 예시 가사로 보여 줘요' : ''}`
+                  : `제목·트랙리스트를 끌어서 옮길 수 있어요${usingPlaceholder ? ' · 곡이 없어서 예시 곡으로 보여 줘요' : ''}`}
               </span>
               <span className="flex items-center gap-2">
                 <span className="tabular-nums" aria-live="polite">
@@ -240,6 +306,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                 key={selected.id}
                 pt={selected}
                 projectBackground={state.settings.background}
+                allowBackground={!lyricsMode}
                 index={selectedIndex}
                 onChange={(patch) => pts.update(selected.id, patch)}
                 onPreview={() => player.playFrom(starts[selectedIndex] ?? 0)}
@@ -259,7 +326,9 @@ function Editor({ project }: { project: ProjectDetail }) {
                 </ul>
                 <p className="rounded-lg bg-panel-2 px-3 py-2.5 text-text-2">
                   {pts.tracks.length === 0
-                    ? '먼저 왼쪽에서 음악을 추가해 주세요.'
+                    ? lyricsMode
+                      ? '먼저 왼쪽에서 곡을 넣어 주세요.'
+                      : '먼저 왼쪽에서 음악을 추가해 주세요.'
                     : '왼쪽 플레이리스트에서 곡 이름을 누르면 여기에 그 곡의 설정이 나와요.'}
                 </p>
               </div>
@@ -274,7 +343,7 @@ function Editor({ project }: { project: ProjectDetail }) {
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
         onAdd={(ids) => void pts.add(ids)}
-        maxAdd={MAX_TRACKS_PER_PROJECT - pts.tracks.length}
+        maxAdd={room}
       />
     </div>
   );

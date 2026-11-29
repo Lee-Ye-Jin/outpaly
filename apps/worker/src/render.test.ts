@@ -465,3 +465,115 @@ describe('취소 · 실패 · 장애 복구', () => {
     await agent.post(`/api/renders/${body.render.id}/cancel`).expect(200);
   });
 });
+
+describe('가사 영상', () => {
+  /** MP4 의 t 초 화면 */
+  async function frameAt(storageKey: string, t: number) {
+    const png = path.join(os.tmpdir(), `outpaly-lyrics-${process.pid}-${t}.png`);
+    await store.withLocalFile(storageKey, (mp4) =>
+      new Promise<void>((resolve, reject) => {
+        const p = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(t), '-i', mp4, '-frames:v', '1', png]);
+        p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+      })
+    );
+    const img = await loadImage(png);
+    const c = createCanvas(img.width, img.height);
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    await fs.rm(png, { force: true });
+    return g.getImageData(0, 0, img.width, img.height);
+  }
+  const count = (img: { data: Uint8ClampedArray }, match: (r: number, g: number, b: number) => boolean) => {
+    let n = 0;
+    for (let i = 0; i < img.data.length; i += 4) if (match(img.data[i]!, img.data[i + 1]!, img.data[i + 2]!)) n++;
+    return n;
+  };
+
+  it('가사 줄이 바뀌는 시각에 화면이 바뀌고, 구간을 잘라도 가사가 원곡 시간에 맞는다', async () => {
+    const { agent } = await signedInAgent(app);
+    const created = (await agent.post('/api/projects').send({ title: '가사 렌더', kind: 'lyrics' }).expect(201)).body.project;
+    expect(created.settings.kind).toBe('lyrics');
+    const track = (await uploadTrack(agent, makeWav(5), 'audio/wav', '노래.wav')).body.track;
+    const [pt] = (await agent.post(`/api/projects/${created.id}/tracks`).send({ trackIds: [track.id] }).expect(201)).body.tracks;
+    // 한 곡만: 두 번째 곡은 400
+    const second = (await uploadTrack(agent, makeWav(1), 'audio/wav', '또.wav')).body.track;
+    expect((await agent.post(`/api/projects/${created.id}/tracks`).send({ trackIds: [second.id] })).status).toBe(400);
+    // 원곡 1초부터 → 영상 4초. 가사(원곡 기준): 2초 첫 줄, 3.5초 빈 줄(간주), 4.5초 셋째 줄
+    await agent.patch(`/api/projects/${created.id}/tracks/${pt.id}`).send({ trimStart: 1 }).expect(200);
+    const s = created.settings;
+    const settings = {
+      ...s,
+      background: { ...s.background, color: '#000000', dim: 0, blur: 0 },
+      titleLayer: { ...s.titleLayer, visible: false },
+      lyricsLayer: {
+        ...s.lyricsLayer,
+        contextLines: 0,
+        size: 140,
+        shadow: false,
+        highlightColor: '#FF0000',
+        box: { x: 0.1, y: 0.5, width: 0.8 },
+        lines: [
+          { time: 2, text: '가나다라마바사' },
+          { time: 3.5, text: '' },
+          { time: 4.5, text: '아자차카타파하' }
+        ]
+      }
+    };
+    await agent.patch(`/api/projects/${created.id}`).send({ settings }).expect(200);
+
+    const { body } = await agent.post('/api/renders').send({ projectId: created.id }).expect(201);
+    await worker.runOnce();
+    const done = (await agent.get(`/api/renders/${body.render.id}`)).body.render;
+    expect(done.status).toBe('COMPLETED');
+    expect(done.output.duration).toBeCloseTo(4, 1);
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+
+    const red = (r: number, g: number, b: number) => r > 150 && g < 80 && b < 80;
+    // 영상 0.5초 = 원곡 1.5초: 첫 줄 전 → 가사 없음 / 1.5초 = 원곡 2.5초: 첫 줄 / 2.8초: 간주 → 없음 / 3.7초: 셋째 줄
+    expect(count(await frameAt(out.storageKey, 0.5), red)).toBe(0);
+    expect(count(await frameAt(out.storageKey, 1.5), red)).toBeGreaterThan(500);
+    expect(count(await frameAt(out.storageKey, 2.8), red)).toBe(0);
+    expect(count(await frameAt(out.storageKey, 3.7), red)).toBeGreaterThan(500);
+
+    await store.withLocalFile(out.storageKey, async (mp4) => expect(await videoFrameCount(mp4)).toBe(120));
+  });
+
+  it('흐린 배경과 앨범아트: 같은 이미지가 배경(흐리게)과 앨범아트(선명하게)로 그려진다', async () => {
+    const { agent } = await signedInAgent(app);
+    const created = (await agent.post('/api/projects').send({ title: '앨범아트', kind: 'lyrics' }).expect(201)).body.project;
+    const track = (await uploadTrack(agent, makeWav(2), 'audio/wav', '노래.wav')).body.track;
+    await agent.post(`/api/projects/${created.id}/tracks`).send({ trackIds: [track.id] }).expect(201);
+    // 왼쪽 절반 파랑, 오른쪽 절반 노랑 → 흐린 배경은 가운데 경계가 섞이고, 앨범아트 안은 경계가 선명하다
+    const c = createCanvas(200, 200);
+    const g = c.getContext('2d');
+    g.fillStyle = '#0000FF';
+    g.fillRect(0, 0, 100, 200);
+    g.fillStyle = '#FFFF00';
+    g.fillRect(100, 0, 100, 200);
+    const asset = (await uploadAsset(agent, c.toBuffer('image/png'), 'image/png')).body.asset;
+    const s = created.settings;
+    const settings = {
+      ...s,
+      background: { ...s.background, assetId: asset.id, dim: 0, blur: 60 },
+      titleLayer: { ...s.titleLayer, visible: false },
+      albumArtLayer: { ...s.albumArtLayer, shape: 'square', shadow: false, size: 0.3, position: { x: 0.8, y: 0.5 } }
+    };
+    await agent.patch(`/api/projects/${created.id}`).send({ settings }).expect(200);
+    const { body } = await agent.post('/api/renders').send({ projectId: created.id }).expect(201);
+    await worker.runOnce();
+    expect((await agent.get(`/api/renders/${body.render.id}`)).body.render.status).toBe('COMPLETED');
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+
+    const img = await frameAt(out.storageKey, 1);
+    const px = (x: number, y: number) => [...img.data.slice((y * img.width + x) * 4, (y * img.width + x) * 4 + 3)];
+    // 배경 가운데 경계(960) 양옆 20px: 흐려서 비슷한 색이 섞여 있다 (흐리지 않으면 파랑 0 / 노랑 255)
+    const [l, r] = [px(940, 200), px(980, 200)];
+    expect(Math.abs(l[0]! - r[0]!)).toBeLessThan(80);
+    // 앨범아트(가운데 x=1536, 한 변 324px) 경계 양옆 20px: 선명하게 파랑 / 노랑
+    const [al, ar] = [px(1516, 540), px(1556, 540)];
+    expect(al[2]).toBeGreaterThan(180);
+    expect(al[0]).toBeLessThan(60);
+    expect(ar[0]).toBeGreaterThan(180);
+    expect(ar[2]).toBeLessThan(80);
+  });
+});

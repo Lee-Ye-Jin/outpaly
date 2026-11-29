@@ -53,7 +53,13 @@ export function ProjectCard(props: {
         <Link to={`/projects/${p.id}`} className="flex min-w-0 flex-1 flex-col gap-1 py-1 hover:underline-offset-4">
           <span className="truncate font-semibold">{p.title}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-2">
-            {p.trackCount}곡{p.trackCount > 0 ? ` · ${formatTime(p.totalDuration)}` : ''} · {dateFmt.format(new Date(p.updatedAt))}
+            {p.settings.kind === 'lyrics' && <span className="rounded-full bg-[#2A2A34] px-2 py-0.5 text-xs font-medium text-text">가사 영상</span>}
+            {p.settings.kind === 'lyrics'
+              ? p.trackCount > 0
+                ? formatTime(p.totalDuration)
+                : '곡 없음'
+              : `${p.trackCount}곡${p.trackCount > 0 ? ` · ${formatTime(p.totalDuration)}` : ''}`}{' '}
+            · {dateFmt.format(new Date(p.updatedAt))}
             <RenderBadge render={p.latestRender} />
           </span>
         </Link>

@@ -1,10 +1,12 @@
 // 음원(tracks)과 프로젝트 안의 곡(project_tracks) 타입과 입력 검증
 
 import { z } from 'zod';
-import { BackgroundSettings, type ProjectTrackDoc } from './project-doc.ts';
+import { BackgroundSettings, MAX_TRACKS_LYRICS, type ProjectKind, type ProjectTrackDoc } from './project-doc.ts';
 
 export const MAX_TRACK_BYTES = 100 * 1024 * 1024; // 곡당 100MB
 export const MAX_TRACKS_PER_PROJECT = 50;
+/** 프로젝트 종류별 최대 곡 수 (가사 영상은 한 곡) */
+export const maxTracksFor = (kind: ProjectKind) => (kind === 'lyrics' ? MAX_TRACKS_LYRICS : MAX_TRACKS_PER_PROJECT);
 export const ACCEPTED_AUDIO = {
   'audio/mpeg': ['.mp3'],
   'audio/wav': ['.wav'],
