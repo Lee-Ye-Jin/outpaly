@@ -224,9 +224,8 @@ function Editor({ project }: { project: ProjectDetail }) {
                 type="button"
                 role="tab"
                 aria-selected={tab === key}
-                disabled={key === 'track' && !selected}
                 onClick={() => setTab(key)}
-                className={`min-h-10 flex-1 rounded-lg text-[13px] font-semibold disabled:opacity-40 ${
+                className={`min-h-10 flex-1 rounded-lg text-[13px] font-semibold ${
                   tab === key ? 'bg-[#2A2A34] text-text' : 'text-text-2 hover:text-text'
                 }`}
               >
@@ -245,9 +244,23 @@ function Editor({ project }: { project: ProjectDetail }) {
                 onRemove={() => {
                   pts.remove(selected.id);
                   setSelectedId(null);
-                  setTab('design');
                 }}
               />
+            ) : tab === 'track' ? (
+              // 곡을 고르지 않았을 때: 무엇을 하는 탭인지, 어떻게 여는지 알려 준다
+              <div className="flex flex-col gap-3 p-5 text-sm">
+                <p className="font-medium">곡 하나를 골라 따로 조절하는 곳이에요.</p>
+                <ul className="list-disc space-y-1 pl-5 text-text-2">
+                  <li>화면에 보일 제목·아티스트</li>
+                  <li>구간 자르기 (시작·끝)</li>
+                  <li>볼륨, 곡 뒤 무음</li>
+                </ul>
+                <p className="rounded-lg bg-panel-2 px-3 py-2.5 text-text-2">
+                  {pts.tracks.length === 0
+                    ? '먼저 왼쪽에서 음악을 추가해 주세요.'
+                    : '왼쪽 플레이리스트에서 곡 이름을 누르면 여기에 그 곡의 설정이 나와요.'}
+                </p>
+              </div>
             ) : (
               <DesignPanel settings={state.settings} update={update} layout={layout} />
             )}
