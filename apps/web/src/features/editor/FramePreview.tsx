@@ -25,7 +25,8 @@ const SAMPLE: ProjectDoc = {
     trimStart: 0,
     trimEnd: null,
     gain: 0,
-    gapAfter: 0
+    gapAfter: 0,
+    background: null
   }))
 };
 

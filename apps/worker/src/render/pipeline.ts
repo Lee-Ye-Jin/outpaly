@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
 import { slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
 import { drawFrame, serverFonts, type FrameContext } from '@outpaly/render-core';
-import type { RenderSnapshot } from '@outpaly/shared';
+import { effectiveBackground, type RenderSnapshot } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
 import { probeDuration, RenderCancelledError, runFfmpeg } from './ffmpeg.ts';
 
@@ -68,21 +68,29 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
     inputs.push(await ctx.store.withLocalFile(src.storageKey, async (p) => p));
   }
 
-  // 배경 이미지: 업로드 때 회전 반영·메타데이터 제거를 마친 파일이라 브라우저 미리보기와 같은 모습이다
-  let bg: Image | null = null;
-  if (snapshot.background) {
-    const { storageKey } = snapshot.background;
+  // 배경 이미지 (프로젝트 + 곡별, 같은 이미지는 한 번만 읽는다).
+  // 업로드 때 회전 반영·메타데이터 제거를 마친 파일이라 브라우저 미리보기와 같은 모습이다
+  const sourcesById: Record<string, { storageKey: string }> = { ...(snapshot.backgrounds ?? {}) };
+  if (snapshot.background && doc.background.assetId && !sourcesById[doc.background.assetId]) {
+    sourcesById[doc.background.assetId] = snapshot.background; // 예전 형식 스냅샷
+  }
+  const images = new Map<string, Image>();
+  for (const [assetId, { storageKey }] of Object.entries(sourcesById)) {
     if (!(await ctx.store.stat(storageKey))) {
       throw new RenderInputError('배경 이미지 파일을 찾을 수 없어요. 편집기에서 배경을 다시 골라 주세요.');
     }
-    bg = await ctx.store.withLocalFile(storageKey, (p) => loadImage(p));
+    images.set(assetId, await ctx.store.withLocalFile(storageKey, (p) => loadImage(p)));
   }
+  const imageFor = (i: number): Image | null => {
+    const id = effectiveBackground(doc, i).assetId;
+    return id ? (images.get(id) ?? null) : null;
+  };
   const canvas = createCanvas(width, height);
   const c2d = canvas.getContext('2d') as unknown as FrameContext<Image>;
   const frames: string[] = [];
   for (let i = 0; i < doc.tracks.length; i++) {
     throwIfCancelled(ctx.signal);
-    drawFrame(c2d, doc, i, bg, serverFonts);
+    drawFrame(c2d, doc, i, imageFor(i), serverFonts);
     const file = path.join(ctx.workDir, `frame_${String(i).padStart(3, '0')}.png`);
     await fs.writeFile(file, await canvas.encode('png'));
     frames.push(file);
@@ -96,7 +104,6 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const framesList = path.join(ctx.workDir, 'frames.txt');
   const lines = ['ffconcat version 1.0'];
   frames.forEach((f, i) => lines.push(`file '${listPath(f)}'`, `duration ${slot(i).toFixed(3)}`));
-  lines.push(`file '${listPath(frames.at(-1)!)}'`); // concat 은 마지막 항목을 한 번 더 적어야 duration 이 적용된다
   await fs.writeFile(framesList, lines.join('\n'));
 
   // ---------- 2~3. PROCESSING: 오디오·영상 동시 인코딩 ----------
@@ -137,7 +144,10 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const video = runFfmpeg(
     [
       '-f', 'concat', '-safe', '0', '-i', framesList,
-      '-vf', 'format=yuv420p',
+      // 마지막 곡 화면을 영상 끝까지 채운다: concat 은 마지막 그림의 duration 을 영상 길이로 채우지 않아서
+      // 영상 트랙이 마지막 곡 시작에서 끝나 버렸다 (6초 영상에 3초 분량 — 2026-11-29 테스트가 잡아낸 버그).
+      // tpad 는 요청받을 때마다 한 장씩 복제하므로 메모리가 일정하다 (10분 마지막 곡: 최대 34MB). 길이는 아래 -t 로 자른다.
+      '-vf', 'tpad=stop_mode=clone:stop=-1,format=yuv420p',
       '-r', String(fps), '-fps_mode', 'cfr',
       '-c:v', 'libx264', '-tune', 'stillimage', '-preset', 'veryfast', '-crf', '20',
       '-g', String(fps * 10),

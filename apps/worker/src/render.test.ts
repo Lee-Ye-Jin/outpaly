@@ -50,6 +50,21 @@ async function projectWithTracks(agent: Agent) {
   return { projectId, trackIds: [a.id, b.id] as string[] };
 }
 
+/** 영상 트랙의 실제 프레임 수 */
+function videoFrameCount(file: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const p = spawn(ffmpegPath, ['-hide_banner', '-i', file, '-map', '0:v', '-f', 'null', '-']);
+    let err = '';
+    p.stderr.on('data', (d: Buffer) => (err += d.toString()));
+    p.on('close', () => {
+      const all = [...err.matchAll(/frame=\s*(\d+)/g)];
+      const last = all.at(-1);
+      if (last) resolve(Number(last[1]));
+      else reject(new Error('프레임 수를 읽지 못함'));
+    });
+  });
+}
+
 describe('렌더링 (완료 기준)', () => {
   it('요청 → Worker 처리 → 완료: 길이·해상도·타임스탬프가 정확하고 MP4 를 받을 수 있다', async () => {
     const { agent } = await signedInAgent(app);
@@ -80,6 +95,8 @@ describe('렌더링 (완료 기준)', () => {
     const file = path.join(os.tmpdir(), `outpaly-dl-${process.pid}.mp4`);
     await fs.writeFile(file, dl.body as Buffer);
     expect(await probeDuration(ffmpegPath, file)).toBeCloseTo(6, 1);
+    // 영상 트랙도 끝까지 있어야 한다 (전체 길이는 오디오 기준이라 위 검사로는 못 잡는다): 6초 × 30fps
+    expect(await videoFrameCount(file)).toBe(180);
     await fs.rm(file, { force: true });
 
     // 프로젝트별 기록에도 보인다
@@ -228,6 +245,51 @@ describe('배경 이미지 (Phase 5)', () => {
     expect(gr).toBeLessThan(50);
     expect(b).toBeLessThan(50);
     await fs.rm(png, { force: true });
+  });
+
+  it('곡별 배경: 1번 곡 구간은 프로젝트 배경, 2번 곡 구간은 그 곡의 배경 이미지가 나온다', async () => {
+    const { agent } = await signedInAgent(app);
+    const { projectId } = await projectWithTracks(agent); // 2초 + 무음 1초, 3초 → 2번 곡은 3초부터
+    const red = (await uploadAsset(agent, await makeImage('png', 64, 36, '#ff0000'), 'image/png')).body.asset;
+    const p = (await agent.get(`/api/projects/${projectId}`)).body.project;
+    const settings = {
+      ...p.settings,
+      background: { ...p.settings.background, assetId: null, color: '#0000FF', dim: 0 },
+      titleLayer: { ...p.settings.titleLayer, visible: false },
+      tracklistLayer: { ...p.settings.tracklistLayer, visible: false }
+    };
+    await agent.patch(`/api/projects/${projectId}`).send({ settings }).expect(200);
+    await agent
+      .patch(`/api/projects/${projectId}/tracks/${p.tracks[1].id}`)
+      .send({ background: { ...settings.background, assetId: red.id } })
+      .expect(200);
+
+    const { body } = await agent.post('/api/renders').send({ projectId }).expect(201);
+    await worker.runOnce();
+    expect((await agent.get(`/api/renders/${body.render.id}`)).body.render.status).toBe('COMPLETED');
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+
+    const centerAt = async (sec: number) => {
+      const png = path.join(os.tmpdir(), `outpaly-trackbg-${process.pid}-${sec}.png`);
+      await store.withLocalFile(out.storageKey, (mp4) =>
+        new Promise<void>((resolve, reject) => {
+          const p2 = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(sec), '-i', mp4, '-frames:v', '1', png]);
+          p2.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+        })
+      );
+      const img = await loadImage(await fs.readFile(png));
+      const c = createCanvas(img.width, img.height);
+      c.getContext('2d').drawImage(img, 0, 0);
+      const px = Array.from(c.getContext('2d').getImageData(960, 540, 1, 1).data.slice(0, 3));
+      await fs.rm(png, { force: true });
+      return px;
+    };
+    const [r1, , b1] = await centerAt(1);
+    expect(b1).toBeGreaterThan(200); // 1번 곡: 파란 단색
+    expect(r1).toBeLessThan(50);
+    const [r2, , b2] = await centerAt(4);
+    expect(r2).toBeGreaterThan(200); // 2번 곡: 빨간 이미지
+    expect(b2).toBeLessThan(50);
   });
 
   it('배경 이미지 파일이 사라졌으면 FAILED 와 이유를 남긴다', async () => {

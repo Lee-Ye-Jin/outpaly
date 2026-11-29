@@ -2,7 +2,7 @@
 // 모든 조회·변경은 userId 조건을 함께 건다. 다른 사람의 프로젝트는 "없는 것"으로 응답한다 (404, 존재 여부를 노출하지 않음).
 
 import { Router } from 'express';
-import type { Prisma, Project } from '@prisma/client';
+import { Prisma, type Project } from '@prisma/client';
 import { totalDuration } from '@outpaly/editor-core';
 import {
   CreateProjectInput,
@@ -173,7 +173,11 @@ projectsRouter.post('/:id/duplicate', async (req, res) => {
     });
     if (source.tracks.length > 0) {
       await tx.projectTrack.createMany({
-        data: source.tracks.map(({ id: _id, projectId: _p, track: _t, ...t }) => ({ ...t, projectId: created.id }))
+        data: source.tracks.map(({ id: _id, projectId: _p, track: _t, background, ...t }) => ({
+          ...t,
+          projectId: created.id,
+          background: background === null ? Prisma.DbNull : (background as Prisma.InputJsonValue)
+        }))
       });
     }
     return tx.project.findUniqueOrThrow({ where: { id: created.id }, include: withTracks });

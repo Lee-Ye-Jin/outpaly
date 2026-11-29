@@ -2,7 +2,7 @@
 // spikes/ffmpeg-render/src/draw-frame.mjs 를 옮긴 것. 좌표는 1920x1080 기준 (1cqw = 19.2px).
 
 import { computeStarts, formatTime } from '@outpaly/editor-core';
-import type { ProjectDoc } from '@outpaly/shared';
+import { effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { browserFonts, type FontResolver, type FontWeight } from './fonts.ts';
 import type { FontId } from '@outpaly/shared';
 
@@ -127,7 +127,9 @@ export function drawFrame<I extends FrameImage>(
     return `${f.weight} ${size}px "${f.family}"`;
   };
   const k = doc.output.width / BASE_W;
-  const { background: bg, titleLayer: tl, tracklistLayer: ll } = doc;
+  const { titleLayer: tl, tracklistLayer: ll } = doc;
+  // 곡마다 배경이 다를 수 있다 (없으면 프로젝트 배경). bgImage 는 그 배경의 이미지
+  const bg = effectiveBackground(doc, current);
   const layout: FrameLayout = { title: null, tracklist: null };
 
   ctx.save();

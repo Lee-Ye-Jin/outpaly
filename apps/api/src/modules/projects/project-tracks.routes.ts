@@ -6,7 +6,7 @@
 // 모두 최신 곡 목록 전체를 돌려준다. 곡 편집은 updatedAt 만 바꾸고 revision(디자인 저장용)은 건드리지 않는다.
 
 import { Router } from 'express';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import {
   AddProjectTracksInput,
   MAX_TRACKS_PER_PROJECT,
@@ -140,6 +140,11 @@ projectTracksRouter.patch('/:ptId', async (req, res) => {
       throw new HttpError(400, 'VALIDATION', `구간은 최소 ${MIN_TRIMMED_SECONDS}초 이상이어야 해요.`, 'trimStart');
     }
 
+    const bgAsset = input.background?.assetId;
+    if (bgAsset && !(await tx.asset.findFirst({ where: { id: bgAsset, userId: user.id, deletedAt: null, type: 'IMAGE' } }))) {
+      throw new HttpError(400, 'VALIDATION', '배경 이미지를 찾을 수 없어요. 다시 골라 주세요.', 'background.assetId');
+    }
+
     await tx.projectTrack.update({
       where: { id: pt.id },
       data: {
@@ -148,7 +153,8 @@ projectTracksRouter.patch('/:ptId', async (req, res) => {
         trimStart,
         trimEnd: trimEnd !== null && Math.abs(trimEnd - duration) < 0.001 ? null : trimEnd,
         ...(input.gain !== undefined ? { gain: input.gain } : {}),
-        ...(input.gapAfter !== undefined ? { gapAfter: input.gapAfter } : {})
+        ...(input.gapAfter !== undefined ? { gapAfter: input.gapAfter } : {}),
+        ...(input.background !== undefined ? { background: input.background === null ? Prisma.DbNull : input.background } : {})
       }
     });
     await touch(tx, projectId);

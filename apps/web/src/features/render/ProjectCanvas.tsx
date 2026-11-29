@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import type { ProjectDoc } from '@outpaly/shared';
+import { effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { drawFrame, type FrameLayout } from '@outpaly/render-core';
 import { assetsApi } from '../../services/assets-api.ts';
 import { useFonts } from './useFontsReady.ts';
@@ -28,7 +28,8 @@ export function ProjectCanvas({ doc, current = -1, pixelWidth, className, style,
   const listFonts = useFonts([doc.tracklistLayer.font], `${doc.tracks.map((t) => t.displayTitle).join('')}0123456789:…`);
   const fontsReady = titleFonts.ready && listFonts.ready;
   const fontsVersion = titleFonts.version + listFonts.version;
-  const assetId = doc.background.assetId;
+  // 지금 곡의 배경 (곡별 배경이 없으면 프로젝트 배경)
+  const assetId = effectiveBackground(doc, current).assetId;
   const bg = useImage(assetId ? assetsApi.fileUrl(assetId) : null);
   const width = pixelWidth ?? doc.output.width;
   const height = Math.round((width * doc.output.height) / doc.output.width);

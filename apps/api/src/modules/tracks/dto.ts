@@ -1,5 +1,5 @@
 import type { ProjectTrack, Track } from '@prisma/client';
-import type { ProjectTrackDto, TrackDto } from '@outpaly/shared';
+import { BackgroundSettings, type ProjectTrackDto, type TrackDto } from '@outpaly/shared';
 
 export const toTrackDto = (t: Track): TrackDto => ({
   id: t.id,
@@ -21,5 +21,7 @@ export const toProjectTrackDto = (pt: ProjectTrack & { track: Track }): ProjectT
   trimEnd: pt.trimEnd,
   gain: pt.gain,
   gapAfter: pt.gapAfter,
+  // 형식이 깨진 값은 "곡 배경 없음"으로 (편집기가 열리지 않는 것보다 낫다)
+  background: pt.background == null ? null : (BackgroundSettings.safeParse(pt.background).data ?? null),
   track: toTrackDto(pt.track)
 });

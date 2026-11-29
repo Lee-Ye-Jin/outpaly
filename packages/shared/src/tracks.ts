@@ -1,7 +1,7 @@
 // 음원(tracks)과 프로젝트 안의 곡(project_tracks) 타입과 입력 검증
 
 import { z } from 'zod';
-import type { ProjectTrackDoc } from './project-doc.ts';
+import { BackgroundSettings, type ProjectTrackDoc } from './project-doc.ts';
 
 export const MAX_TRACK_BYTES = 100 * 1024 * 1024; // 곡당 100MB
 export const MAX_TRACKS_PER_PROJECT = 50;
@@ -74,6 +74,8 @@ export interface ProjectTrackDto {
   trimEnd: number | null;
   gain: number;
   gapAfter: number;
+  /** 이 곡만의 배경. null = 프로젝트 배경 */
+  background: BackgroundSettings | null;
   track: TrackDto;
 }
 
@@ -114,7 +116,9 @@ export const UpdateProjectTrackInput = z
     trimStart: z.number().min(0, { error: '시작은 0초 이상이어야 해요.' }).optional(),
     trimEnd: z.number().positive().nullable().optional(),
     gain: z.number().min(-12).max(6).optional(),
-    gapAfter: z.number().min(0).max(10).optional()
+    gapAfter: z.number().min(0).max(10).optional(),
+    /** null 을 보내면 곡 배경을 지우고 프로젝트 배경으로 */
+    background: BackgroundSettings.nullable().optional()
   })
   .refine((v) => Object.keys(v).length > 0, { error: '변경할 내용이 없어요.' });
 export type UpdateProjectTrackInput = z.input<typeof UpdateProjectTrackInput>;
@@ -133,7 +137,8 @@ export function toProjectTrackDoc(pt: ProjectTrackDto): ProjectTrackDoc {
     trimStart: pt.trimStart,
     trimEnd: pt.trimEnd,
     gain: pt.gain,
-    gapAfter: pt.gapAfter
+    gapAfter: pt.gapAfter,
+    background: pt.background
   };
 }
 

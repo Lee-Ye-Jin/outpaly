@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { MIN_TRIMMED_SECONDS, type ProjectTrackDto, type UpdateProjectTrackInput } from '@outpaly/shared';
+import { MIN_TRIMMED_SECONDS, type BackgroundSettings, type ProjectTrackDto, type UpdateProjectTrackInput } from '@outpaly/shared';
 import { formatTime, formatTimePrecise, parseTimeInput, playedDuration } from '@outpaly/editor-core';
-import { Range, Section, TextInput } from './controls.tsx';
+import { Range, Section, TextInput, Toggle } from './controls.tsx';
+import { BackgroundSection } from './BackgroundSection.tsx';
 
 interface Props {
   pt: ProjectTrackDto;
+  /** 곡 배경을 켤 때 시작점으로 복사하는 프로젝트 배경 */
+  projectBackground: BackgroundSettings;
   index: number;
   onChange: (patch: UpdateProjectTrackInput) => void;
   onRemove: () => void;
@@ -48,7 +51,7 @@ function TimeField(props: { label: string; seconds: number; onCommit: (s: number
   );
 }
 
-export function TrackSettingsPanel({ pt, index, onChange, onRemove, onPreview }: Props) {
+export function TrackSettingsPanel({ pt, projectBackground, index, onChange, onRemove, onPreview }: Props) {
   const duration = pt.track.duration;
   const end = pt.trimEnd ?? duration;
   const played = playedDuration({ sourceDuration: duration, trimStart: pt.trimStart, trimEnd: pt.trimEnd, gapAfter: 0 });
@@ -103,6 +106,20 @@ export function TrackSettingsPanel({ pt, index, onChange, onRemove, onPreview }:
           )}
         </div>
       </Section>
+
+      <div className="flex flex-col gap-3">
+        <Toggle
+          label="이 곡만 다른 배경"
+          checked={pt.background !== null}
+          // 켜면 지금 프로젝트 배경을 복사해서 시작, 끄면 프로젝트 배경으로 돌아간다
+          onChange={(on) => onChange({ background: on ? { ...projectBackground } : null })}
+        />
+        {pt.background ? (
+          <BackgroundSection bg={pt.background} onChange={(patch) => onChange({ background: { ...pt.background!, ...patch } })} />
+        ) : (
+          <p className="text-xs text-text-3">지금은 프로젝트 배경(디자인 탭)을 써요.</p>
+        )}
+      </div>
 
       <Section title="소리">
         <Range

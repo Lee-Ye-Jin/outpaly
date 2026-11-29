@@ -85,7 +85,8 @@ const PLACEHOLDER_TRACKS: ProjectTrackDoc[] = [214, 187, 242, 201, 228].map((d, 
   trimStart: 0,
   trimEnd: null,
   gain: 0,
-  gapAfter: 0
+  gapAfter: 0,
+  background: null
 }));
 
 function Editor({ project }: { project: ProjectDetail }) {
@@ -238,6 +239,7 @@ function Editor({ project }: { project: ProjectDetail }) {
               <TrackSettingsPanel
                 key={selected.id}
                 pt={selected}
+                projectBackground={state.settings.background}
                 index={selectedIndex}
                 onChange={(patch) => pts.update(selected.id, patch)}
                 onPreview={() => player.playFrom(starts[selectedIndex] ?? 0)}

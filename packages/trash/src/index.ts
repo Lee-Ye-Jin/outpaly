@@ -51,10 +51,11 @@ export async function trashTrack(db: PrismaClient, userId: string, trackId: stri
 /** 프로젝트(살아 있는 것) 중 이 이미지를 배경으로 쓰는 것 */
 async function projectsUsingAsset(db: Db, userId: string, assetId: string, includeTrashed: boolean) {
   return db.$queryRaw<{ title: string }[]>`
-    SELECT title FROM projects
-     WHERE user_id = ${userId}::uuid
-       AND settings -> 'background' ->> 'assetId' = ${assetId}
-       ${includeTrashed ? Prisma.empty : Prisma.sql`AND deleted_at IS NULL`}
+    SELECT p.title FROM projects p
+     WHERE p.user_id = ${userId}::uuid
+       AND (p.settings -> 'background' ->> 'assetId' = ${assetId}
+            OR EXISTS (SELECT 1 FROM project_tracks pt WHERE pt.project_id = p.id AND pt.background ->> 'assetId' = ${assetId}))
+       ${includeTrashed ? Prisma.empty : Prisma.sql`AND p.deleted_at IS NULL`}
      LIMIT 5`;
 }
 
@@ -63,7 +64,7 @@ export async function trashAsset(db: PrismaClient, userId: string, assetId: stri
   if (!asset) throw new TrashError('NOT_FOUND', '이미지를 찾을 수 없어요.');
   const usedIn = await projectsUsingAsset(db, userId, assetId, false);
   if (usedIn.length > 0) {
-    throw new TrashError('IN_USE', `이 이미지를 배경으로 쓰는 프로젝트가 있어요: ${titles(usedIn)}. 배경을 바꾼 뒤 지워 주세요.`);
+    throw new TrashError('IN_USE', `이 이미지를 배경으로 쓰는 프로젝트가 있어요: ${titles(usedIn)}. 배경(곡별 배경 포함)을 바꾼 뒤 지워 주세요.`);
   }
   await db.asset.update({ where: { id: assetId }, data: { deletedAt: new Date() } });
 }
@@ -80,9 +81,13 @@ export async function restoreProject(db: PrismaClient, userId: string, projectId
       where: { userId, deletedAt: { not: null }, projectTracks: { some: { projectId } } },
       data: { deletedAt: null }
     });
-    const bgId = (project.settings as { background?: { assetId?: unknown } } | null)?.background?.assetId;
-    if (typeof bgId === 'string') {
-      await tx.asset.updateMany({ where: { id: bgId, userId, deletedAt: { not: null } }, data: { deletedAt: null } });
+    // 프로젝트 배경 + 곡별 배경 이미지
+    const pts = await tx.projectTrack.findMany({ where: { projectId }, select: { background: true } });
+    const ids = [project.settings, ...pts.map((p) => ({ background: p.background }))]
+      .map((x) => (x as { background?: { assetId?: unknown } } | null)?.background?.assetId)
+      .filter((v): v is string => typeof v === 'string');
+    if (ids.length > 0) {
+      await tx.asset.updateMany({ where: { id: { in: ids }, userId, deletedAt: { not: null } }, data: { deletedAt: null } });
     }
   });
 }

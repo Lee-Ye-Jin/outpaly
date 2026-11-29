@@ -184,3 +184,28 @@ describe('다른 사용자', () => {
     expect((await a.agent.get('/api/trash')).body.projects).toHaveLength(1);
   });
 });
+
+describe('곡별 배경과 휴지통', () => {
+  it('곡 배경으로만 쓰는 이미지도 "사용 중": 휴지통에 넣을 수 없고, 프로젝트를 복원하면 함께 돌아온다', async () => {
+    const { agent } = await signedInAgent(app);
+    const projectId = (await agent.post('/api/projects').send({ title: '곡 배경' })).body.project.id;
+    const track = (await uploadTrack(agent, makeWav(2), 'audio/wav', 'a.wav')).body.track;
+    const [pt] = (await agent.post(`/api/projects/${projectId}/tracks`).send({ trackIds: [track.id] })).body.tracks;
+    const asset = (await uploadAsset(agent, await makeImage('png', 64, 36), 'image/png')).body.asset;
+    const p = (await agent.get(`/api/projects/${projectId}`)).body.project;
+    await agent
+      .patch(`/api/projects/${projectId}/tracks/${pt.id}`)
+      .send({ background: { ...p.settings.background, assetId: asset.id } })
+      .expect(200);
+
+    const blocked = await agent.delete(`/api/assets/${asset.id}`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.message).toContain('곡 배경');
+
+    await agent.delete(`/api/projects/${projectId}`).expect(204);
+    await agent.delete(`/api/assets/${asset.id}`).expect(204); // 이제 휴지통의 프로젝트만 쓰므로 가능
+    expect((await agent.delete(`/api/trash/assets/${asset.id}`)).status).toBe(409); // 영구 삭제는 안 됨
+    await agent.post(`/api/trash/projects/${projectId}/restore`).expect(204);
+    expect((await agent.get('/api/assets')).body.assets.map((a: { id: string }) => a.id)).toEqual([asset.id]);
+  });
+});

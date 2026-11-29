@@ -198,7 +198,9 @@ function SortableTrack(p: { track: ProjectTrackDoc; index: number; selected: boo
         </span>
         <span className="flex flex-col items-end text-xs tabular-nums">
           <span className="text-text-2">{formatTime(playedDuration(t))}</span>
-          {trimmed && <span className="text-[11px] text-text-3">구간</span>}
+          {(trimmed || t.background) && (
+            <span className="text-[11px] text-text-3">{[trimmed && '구간', t.background && '배경'].filter(Boolean).join(' · ')}</span>
+          )}
         </span>
       </button>
     </li>

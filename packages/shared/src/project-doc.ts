@@ -32,6 +32,7 @@ export const BackgroundSettings = z.object({
   focusX: z.number().min(0).max(1).default(0.5),
   focusY: z.number().min(0).max(1).default(0.5)
 });
+export type BackgroundSettings = z.infer<typeof BackgroundSettings>;
 
 export const TextAlign = z.enum(['left', 'center', 'right']);
 export type TextAlign = z.infer<typeof TextAlign>;
@@ -96,9 +97,22 @@ export const ProjectTrackDoc = z.object({
   /** null = 끝까지 */
   trimEnd: z.number().positive().nullable(),
   gain: z.number().min(-12).max(6),
-  gapAfter: z.number().min(0).max(10)
+  gapAfter: z.number().min(0).max(10),
+  /** 이 곡만의 배경. 없으면(null) 프로젝트 배경 */
+  background: BackgroundSettings.nullable().default(null)
 });
 export type ProjectTrackDoc = z.infer<typeof ProjectTrackDoc>;
+
+/** i 번째 곡 화면에 실제로 쓸 배경 (곡 배경 → 프로젝트 배경). 범위 밖이면 프로젝트 배경 */
+export function effectiveBackground(doc: { background: ProjectSettings['background']; tracks: readonly { background?: ProjectSettings['background'] | null }[] }, index: number) {
+  return doc.tracks[index]?.background ?? doc.background;
+}
+
+/** 이 문서가 쓰는 배경 이미지 id 전부 (프로젝트 + 곡별) */
+export function backgroundAssetIds(doc: { background: ProjectSettings['background']; tracks: readonly { background?: ProjectSettings['background'] | null }[] }): string[] {
+  const ids = [doc.background.assetId, ...doc.tracks.map((t) => t.background?.assetId ?? null)];
+  return [...new Set(ids.filter((v): v is string => typeof v === 'string'))];
+}
 
 /** 편집기가 다루고 렌더 작업에 스냅샷으로 넘기는 전체 문서 */
 export const ProjectDoc = ProjectSettings.extend({

@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { prisma } from './lib/prisma.ts';
 import { storage } from './lib/storage/index.ts';
-import { MP3_2S, makeWav, signedInAgent, uploadTrack } from '../test/helpers.ts';
+import { MP3_2S, makeImage, makeWav, signedInAgent, uploadAsset, uploadTrack } from '../test/helpers.ts';
 
 const app = createApp();
 afterAll(() => prisma.$disconnect());
@@ -235,5 +235,34 @@ describe('음악 삭제', () => {
     expect((await agent.get('/api/tracks')).body.tracks).toEqual([]); // 내 음악에서는 사라진다
     expect((await agent.delete(`/api/trash/tracks/${t.id}`)).status).toBe(204);
     expect(await storage.stat(storageKey)).toBeNull();
+  });
+});
+
+describe('곡별 배경', () => {
+  it('곡마다 배경을 저장·해제할 수 있고, 남의 이미지는 쓸 수 없다', async () => {
+    const a = await signedInAgent(app, 'a');
+    const b = await signedInAgent(app, 'b');
+    const projectId = await newProject(a.agent);
+    const t = (await uploadTrack(a.agent, makeWav(2), 'audio/wav', 'a.wav')).body.track;
+    const [pt] = (await a.agent.post(`/api/projects/${projectId}/tracks`).send({ trackIds: [t.id] })).body.tracks;
+    expect(pt.background).toBeNull();
+
+    const { createDefaultSettings } = await import('@outpaly/shared');
+    const base = createDefaultSettings('x').background;
+    const mine = (await uploadAsset(a.agent, await makeImage('png', 64, 36), 'image/png')).body.asset;
+    const theirs = (await uploadAsset(b.agent, await makeImage('png', 64, 36), 'image/png')).body.asset;
+    const url = `/api/projects/${projectId}/tracks/${pt.id}`;
+
+    const bad = await a.agent.patch(url).send({ background: { ...base, assetId: theirs.id } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.field).toBe('background.assetId');
+
+    const ok = await a.agent.patch(url).send({ background: { ...base, assetId: mine.id, dim: 0.5, zoom: 1.5 } });
+    expect(ok.status).toBe(200);
+    const saved = (await a.agent.get(`/api/projects/${projectId}`)).body.project.tracks[0].background;
+    expect(saved).toMatchObject({ assetId: mine.id, dim: 0.5, zoom: 1.5 });
+
+    await a.agent.patch(url).send({ background: null }).expect(200);
+    expect((await a.agent.get(`/api/projects/${projectId}`)).body.project.tracks[0].background).toBeNull();
   });
 });

@@ -104,6 +104,8 @@ model ProjectTrack {
   trimEnd       Float?  @map("trim_end")
   gain          Float   @default(0)
   gapAfter      Float   @default(0) @map("gap_after")
+  /// 이 곡만의 배경 (BackgroundSettings). null = 프로젝트 배경을 쓴다
+  background    Json?
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   track   Track   @relation(fields: [trackId], references: [id], onDelete: Restrict)
