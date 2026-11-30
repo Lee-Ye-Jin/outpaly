@@ -93,6 +93,8 @@ export function DesignPanel({
       {lyrics && <AlbumArtSection settings={s} update={update} />}
       {lyrics && <LyricsStyleSection settings={s} update={update} />}
 
+      <ProgressSection settings={s} update={update} />
+
       <Section title={lyrics ? '곡 정보' : '제목'}>
         <Toggle label={lyrics ? '화면에 곡 제목·아티스트 표시' : '화면에 제목 표시'} checked={s.titleLayer.visible} onChange={(visible) => title({ visible })} />
         <TextInput label={lyrics ? '곡 제목' : '영상 제목'} value={s.titleLayer.text} maxLength={120} onChange={(text) => title({ text })} />
@@ -199,5 +201,47 @@ export function DesignPanel({
       </Section>
       )}
     </div>
+  );
+}
+
+function ProgressSection({ settings: s, update }: { settings: ProjectSettings; update: Update }) {
+  const pl = s.progressLayer;
+  const set = (patch: Partial<ProjectSettings['progressLayer']>) => update((x) => ({ ...x, progressLayer: { ...x.progressLayer, ...patch } }));
+  return (
+    <Section title="진행 막대" defaultOpen={pl.visible}>
+      <Toggle label="화면에 진행 막대 표시" checked={pl.visible} onChange={(visible) => set({ visible })} />
+      {pl.visible && (
+        <>
+          <Toggle label="지난 시간 · 전체 시간 표시" checked={pl.showTime} onChange={(showTime) => set({ showTime })} />
+          <Range label="두께" value={pl.thickness} min={2} max={30} step={1} format={px} onChange={(thickness) => set({ thickness })} />
+          <Range
+            label="너비"
+            value={pl.box.width}
+            min={0.1}
+            max={Math.max(0.1, 1 - pl.box.x)}
+            step={0.01}
+            format={pct}
+            onChange={(width) => set({ box: { ...pl.box, width } })}
+          />
+          <ColorInput label="막대 색" value={pl.color} onChange={(color) => set({ color })} />
+          {pl.showTime && (
+            <>
+              <FontSelect label="시간 글꼴" value={pl.font} onChange={(font) => set({ font })} />
+              <Range label="시간 글자 크기" value={pl.timeSize} min={14} max={64} step={1} format={px} onChange={(timeSize) => set({ timeSize })} />
+              <ColorInput label="시간 글자 색" value={pl.timeColor} onChange={(timeColor) => set({ timeColor })} />
+              <Toggle label="글자 그림자" checked={pl.shadow} onChange={(shadow) => set({ shadow })} />
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => set({ box: { x: 0.05, y: orientationOf(s.output) === 'portrait' ? 0.96 : 0.94, width: 0.9 } })}
+            className="min-h-9 self-start rounded-lg px-1 text-[13px] text-text-2 hover:text-text"
+          >
+            진행 막대 위치 처음으로
+          </button>
+          <p className="text-xs text-text-3">미리보기에서 끌어서 옮길 수 있어요. 재생하면 막대가 차오르는 모습을 볼 수 있어요.</p>
+        </>
+      )}
+    </Section>
   );
 }

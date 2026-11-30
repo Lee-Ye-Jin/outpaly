@@ -22,13 +22,15 @@ interface Props {
    * 재생 중에는 화면 갱신마다(requestAnimationFrame) 그려 가사 전환이 MP4 와 같이 부드럽게 움직인다
    */
   clock?: { playing: boolean; time: number; now: () => number };
+  /** 진행 막대에 보여 줄 시각 (편집기 미리보기). 없으면 막대 바탕만 */
+  progressTime?: number;
 }
 
 const sameState = (a: FrameState | null, b: FrameState) =>
   !!a && a.current === b.current && a.transition?.from === b.transition?.from && a.transition?.progress === b.transition?.progress;
 
 /** 서버 렌더러와 같은 drawFrame() 으로 그린다. 그래서 여기서 보이는 그대로 MP4 가 나온다. */
-export function ProjectCanvas({ doc, current: currentProp = -1, pixelWidth, className, style, label, onLayout, clock }: Props) {
+export function ProjectCanvas({ doc, current: currentProp = -1, pixelWidth, className, style, label, onLayout, clock, progressTime }: Props) {
   // ---- 가사 전환 애니메이션 ----
   const [anim, setAnim] = useState<FrameState | null>(null);
   const clockRef = useRef(clock);
@@ -101,11 +103,11 @@ export function ProjectCanvas({ doc, current: currentProp = -1, pixelWidth, clas
         scratch = { ctx: sctx as unknown as FrameContext<HTMLImageElement>, image: sc as unknown as HTMLImageElement };
       }
     }
-    const layout = drawFrameState<HTMLImageElement>(ctx, doc, { current, transition }, images, undefined, scratch);
+    const layout = drawFrameState<HTMLImageElement>(ctx, doc, { current, transition }, images, undefined, scratch, progressTime ?? null);
     ctx.restore();
     // 전환 중에는 끌기 손잡이 위치를 알리지 않는다 (편집기 전체를 매 프레임 다시 그리지 않게)
     if (!transition) onLayoutRef.current?.(layout);
-  }, [doc, current, transition, fontsReady, fontsVersion, width, height, bg, art, assetId, artId]);
+  }, [doc, current, transition, progressTime, fontsReady, fontsVersion, width, height, bg, art, assetId, artId]);
 
   return (
     <canvas

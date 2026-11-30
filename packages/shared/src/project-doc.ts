@@ -95,6 +95,37 @@ export const TracklistLayer = z.object({
   align: TextAlign.default('left')
 });
 
+/** 진행 막대와 시간. 막대 바탕·전체 시간은 Canvas 가, 차오르는 막대·지난 시간은 렌더러의 FFmpeg 필터가 그린다 */
+export const ProgressLayer = z.object({
+  visible: z.boolean(),
+  showTime: z.boolean(),
+  /** 막대 칸. x·width 는 화면 비율, y 는 막대의 세로 가운데 (화면 비율) */
+  box: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), width: z.number().min(0.1).max(1) }),
+  /** 막대 두께 (기준 화면 px) */
+  thickness: z.number().min(2).max(30),
+  /** 차오르는 막대 색 (바탕은 같은 색을 흐리게) */
+  color: hexColor,
+  timeColor: hexColor,
+  timeSize: z.number().min(14).max(64),
+  font: FontId,
+  shadow: z.boolean()
+});
+export type ProgressLayer = z.infer<typeof ProgressLayer>;
+
+export function defaultProgressLayer(): ProgressLayer {
+  return {
+    visible: false,
+    showTime: true,
+    box: { x: 0.05, y: 0.94, width: 0.9 },
+    thickness: 6,
+    color: '#FFFFFF',
+    timeColor: '#FFFFFF',
+    timeSize: 26,
+    font: 'noto-sans-kr',
+    shadow: true
+  };
+}
+
 export const SongTransition = z.object({ video: z.number().min(0).max(2), audio: z.number().min(0).max(5) });
 export type SongTransition = z.infer<typeof SongTransition>;
 
@@ -190,6 +221,7 @@ export const ProjectSettings = z.object({
   tracklistLayer: TracklistLayer,
   /** 플레이리스트 곡 사이: video = 화면 크로스페이드(초), audio = 곡 끝 페이드아웃·시작 페이드인(초). 예전 프로젝트는 둘 다 0 */
   songTransition: SongTransition.default({ video: 0, audio: 0 }),
+  progressLayer: ProgressLayer.default(defaultProgressLayer),
   /** 가사 영상에서만 그린다 */
   lyricsLayer: LyricsLayer.default(defaultLyricsLayer),
   albumArtLayer: AlbumArtLayer.default(defaultAlbumArtLayer)
@@ -299,6 +331,7 @@ function createPlaylistSettings(title: string): ProjectSettings {
       align: 'left'
     },
     songTransition: { video: 0.5, audio: 0 },
+    progressLayer: defaultProgressLayer(),
     lyricsLayer: defaultLyricsLayer(),
     albumArtLayer: defaultAlbumArtLayer()
   };

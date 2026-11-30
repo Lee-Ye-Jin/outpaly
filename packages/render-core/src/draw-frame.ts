@@ -2,7 +2,7 @@
 // spikes/ffmpeg-render/src/draw-frame.mjs 를 옮긴 것.
 // 좌표는 기준 화면 기준: 가로 1920x1080 (1cqw = 19.2px), 세로 1080x1920 (1cqw = 10.8px). shared 의 baseFrame()
 
-import { computeStarts, easeOutCubic, formatTime, type FrameTransition } from '@outpaly/editor-core';
+import { computeStarts, easeOutCubic, formatTime, totalDuration, type FrameTransition } from '@outpaly/editor-core';
 import { albumArtAssetId, baseFrame, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { browserFonts, type FontResolver, type FontWeight } from './fonts.ts';
 import type { FontId } from '@outpaly/shared';
@@ -98,6 +98,12 @@ export interface FrameLayout {
   albumArt: Rect | null;
   /** 가사 영상: 가사 칸. 세로 가운데가 지금 줄의 가운데(lyricsLayer.box.y) */
   lyrics: Rect | null;
+  /** 진행 막대 + 시간 글자 (끌기 손잡이) */
+  progress: Rect | null;
+  /** 막대만 (렌더러가 FFmpeg 로 차오르는 막대를 그릴 자리) */
+  progressBar: Rect | null;
+  /** 지난 시간 글자 자리: 왼쪽 x, 글자 기준선 y, 크기. 렌더러가 FFmpeg drawtext 로 같은 자리에 그린다 */
+  elapsed: { x: number; baseline: number; size: number } | null;
 }
 
 /** 그릴 이미지: 한 장(배경)을 주거나, assets.id 로 찾는 함수를 준다 */
@@ -185,7 +191,9 @@ export function drawFrame<I extends FrameImage>(
   current: number,
   images: FrameImages<I>,
   fonts: FontResolver = browserFonts,
-  transition: FrameTransition | null = null
+  transition: FrameTransition | null = null,
+  /** 진행 막대의 지금 시각 (초). 미리보기만 준다. null 이면 막대 바탕과 전체 시간만 (차오르는 막대·지난 시간은 렌더러가 FFmpeg 로) */
+  progressTime: number | null = null
 ): FrameLayout {
   const font = (id: FontId, weight: FontWeight, size: number) => {
     const f = fonts(id, weight);
@@ -205,7 +213,7 @@ export function drawFrame<I extends FrameImage>(
     return id === bg.assetId ? images : null; // 한 장만 받았으면 배경 이미지
   };
   const bgImage = lookup(bg.assetId);
-  const layout: FrameLayout = { title: null, tracklist: null, albumArt: null, lyrics: null };
+  const layout: FrameLayout = { title: null, tracklist: null, albumArt: null, lyrics: null, progress: null, progressBar: null, elapsed: null };
 
   ctx.save();
   ctx.scale(k, k);
@@ -439,6 +447,38 @@ export function drawFrame<I extends FrameImage>(
     layout.tracklist = { x: box.x, y: box.y, w: box.width, h: box.rows * box.lineH };
   }
 
+  // 진행 막대와 시간
+  const pl = doc.progressLayer;
+  const total = totalDuration(doc.tracks);
+  if (pl?.visible && total > 0) {
+    const bx = pl.box.x * W;
+    const bw = Math.max(W * 0.05, Math.min(pl.box.width * W, W - bx));
+    const th = pl.thickness;
+    const by = pl.box.y * H - th / 2;
+    shadow(false, 0);
+    ctx.fillStyle = hexToRgba(pl.color, 0.3);
+    ctx.fillRect(bx, by, bw, th);
+    if (progressTime !== null) {
+      ctx.fillStyle = pl.color;
+      ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, progressTime / total)), th);
+    }
+    layout.progress = { x: bx, y: by, w: bw, h: th };
+    layout.progressBar = { x: bx, y: by, w: bw, h: th };
+    if (pl.showTime) {
+      const baseline = by - pl.timeSize * 0.45;
+      shadow(pl.shadow, pl.timeSize);
+      ctx.font = font(pl.font, 400, pl.timeSize);
+      ctx.fillStyle = pl.timeColor;
+      ctx.textBaseline = 'alphabetic';
+      const totalText = formatTime(total);
+      ctx.fillText(totalText, bx + bw - ctx.measureText(totalText).width, baseline);
+      if (progressTime !== null) ctx.fillText(formatTime(Math.min(progressTime, total)), bx, baseline);
+      ctx.textBaseline = 'top';
+      layout.elapsed = { x: bx, baseline, size: pl.timeSize };
+      layout.progress = { x: bx, y: baseline - pl.timeSize, w: bw, h: by + th - (baseline - pl.timeSize) };
+    }
+  }
+
   ctx.restore();
   return layout;
 }
@@ -461,13 +501,15 @@ export function drawFrameState<I extends FrameImage>(
   state: { current: number; transition: FrameTransition | null },
   images: FrameImages<I>,
   fonts: FontResolver = browserFonts,
-  scratch?: ScratchCanvas<I>
+  scratch?: ScratchCanvas<I>,
+  /** 미리보기의 진행 막대 시각 (drawFrame 참고) */
+  progressTime: number | null = null
 ): FrameLayout {
   const t = state.transition;
-  if (doc.kind === 'lyrics') return drawFrame(ctx, doc, state.current, images, fonts, t);
-  const layout = drawFrame(ctx, doc, state.current, images, fonts);
+  if (doc.kind === 'lyrics') return drawFrame(ctx, doc, state.current, images, fonts, t, progressTime);
+  const layout = drawFrame(ctx, doc, state.current, images, fonts, null, progressTime);
   if (t && scratch && t.from !== state.current) {
-    drawFrame(scratch.ctx, doc, t.from, images, fonts);
+    drawFrame(scratch.ctx, doc, t.from, images, fonts, null, progressTime);
     // 부드럽게 시작해서 부드럽게 끝나는 곡선 (smoothstep)
     const p = Math.max(0, Math.min(1, t.progress));
     const eased = p * p * (3 - 2 * p);

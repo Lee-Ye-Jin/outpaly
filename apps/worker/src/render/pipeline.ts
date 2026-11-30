@@ -11,10 +11,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
 import { playedDuration, renderPlan, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
-import { drawFrameState, serverFonts, type FrameContext } from '@outpaly/render-core';
-import type { RenderSnapshot } from '@outpaly/shared';
+import { actualWeight, drawFrameState, serverFonts, type FrameContext, type FrameLayout } from '@outpaly/render-core';
+import { baseFrame, type ProjectDoc, type RenderSnapshot } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
 import { probeDuration, RenderCancelledError, runFfmpeg } from './ffmpeg.ts';
+import { fontFile } from './fonts.ts';
 
 /** 사용자에게 그대로 보여 줘도 되는 실패 이유 */
 export class RenderInputError extends Error {}
@@ -90,10 +91,12 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const scratchCanvas = createCanvas(width, height);
   const scratch = { ctx: scratchCanvas.getContext('2d') as unknown as FrameContext<Image>, image: scratchCanvas as unknown as Image };
   const segments = renderPlan(doc, fps);
+  let frameLayout: FrameLayout | null = null;
   const frames: string[] = [];
   for (const [i, seg] of segments.entries()) {
     throwIfCancelled(ctx.signal);
-    drawFrameState(c2d, doc, seg.state, imageOf, serverFonts, scratch);
+    const drawn = drawFrameState(c2d, doc, seg.state, imageOf, serverFonts, scratch);
+    frameLayout ??= drawn;
     const file = path.join(ctx.workDir, `frame_${String(i).padStart(5, '0')}.png`);
     await fs.writeFile(file, await canvas.encode('png'));
     frames.push(file);
@@ -150,10 +153,8 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const video = runFfmpeg(
     [
       '-f', 'concat', '-safe', '0', '-i', framesList,
-      // 마지막 곡 화면을 영상 끝까지 채운다: concat 은 마지막 그림의 duration 을 영상 길이로 채우지 않아서
-      // 영상 트랙이 마지막 곡 시작에서 끝나 버렸다 (6초 영상에 3초 분량 — 2026-11-29 테스트가 잡아낸 버그).
-      // tpad 는 요청받을 때마다 한 장씩 복제하므로 메모리가 일정하다 (10분 마지막 곡: 최대 34MB). 길이는 아래 -t 로 자른다.
-      '-vf', 'tpad=stop_mode=clone:stop=-1,format=yuv420p',
+      // 마지막 화면 늘리기(tpad) + 진행 막대: videoFilter 참고
+      ...videoFilter(doc, frameLayout, { width, height, fps, total }),
       '-r', String(fps), '-fps_mode', 'cfr',
       '-c:v', 'libx264', '-tune', 'stillimage', '-preset', 'veryfast', '-crf', '20',
       '-g', String(fps * 10),
@@ -208,3 +209,55 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   };
 }
 
+
+/** 필터 문자열 안의 파일 경로: C:\a\b.ttf → C\:/a/b.ttf */
+const filterPath = (p: string) => path.resolve(p).replace(/\\/g, '/').replace(/:/g, '\\:');
+
+/**
+ * 영상 필터. 마지막 그림을 영상 끝까지 늘리고(tpad), 진행 막대를 켰으면
+ * 차오르는 막대(막대 칸만 잘라 색 띠를 시간에 맞춰 밀어 넣음)와 지난 시간(drawtext)을 그린다.
+ * 막대 바탕과 전체 시간은 drawFrame 이 PNG 에 이미 그렸다.
+ */
+function videoFilter(doc: ProjectDoc, layout: FrameLayout | null, o: { width: number; height: number; fps: number; total: number }): string[] {
+  // 마지막 곡 화면을 영상 끝까지 채운다: concat 은 마지막 그림의 duration 을 영상 길이로 채우지 않아서
+  // 영상 트랙이 마지막 곡 시작에서 끝나 버렸다 (6초 영상에 3초 분량 — 2026-11-29 테스트가 잡아낸 버그).
+  // tpad 는 요청받을 때마다 한 장씩 복제하므로 메모리가 일정하다 (10분 마지막 곡: 최대 34MB). 길이는 -t 로 자른다.
+  const pad = 'tpad=stop_mode=clone:stop=-1';
+  const pl = doc.progressLayer;
+  const bar = layout?.progressBar;
+  if (!pl?.visible || !bar || o.total <= 0) return ['-vf', `${pad},format=yuv420p`];
+
+  const k = o.width / baseFrame(doc.output).width;
+  const bx = Math.min(o.width - 2, Math.max(0, Math.round(bar.x * k)));
+  const by = Math.min(o.height - 1, Math.max(0, Math.round(bar.y * k)));
+  const bw = Math.max(2, Math.min(o.width - bx, Math.round(bar.w * k)));
+  const bh = Math.max(1, Math.min(o.height - by, Math.round(bar.h * k)));
+  const hex = (c: string) => `0x${c.slice(1)}`;
+  const chain = [
+    // 입력(concat)은 그림이 바뀔 때만 프레임이 있어 필터의 t 가 그 사이에 멈춘다. 그래서 30fps 단색 바탕을 주 입력으로 두고
+    // 그림을 겹친다 (overlay 는 마지막 그림만 들고 있어 메모리가 일정하다. fps 필터는 긴 정지 화면에서 메모리가 터진다)
+    `color=c=black:s=${o.width}x${o.height}:r=${o.fps}[cv]`,
+    `[cv][0:v]overlay=format=rgb:eof_action=repeat,split[base][r]`,
+    `[r]crop=${bw}:${bh}:${bx}:${by}[reg]`,
+    `color=c=${hex(pl.color)}:s=${bw}x${bh}:r=${o.fps}[fill]`,
+    // 막대 칸 크기의 색 띠를 왼쪽 밖에서 시간에 비례해 밀어 넣는다 = 차오르는 막대
+    `[reg][fill]overlay=x='-w+W*t/${o.total}':shortest=1[regf]`
+  ];
+  let last = `[base][regf]overlay=${bx}:${by}`;
+  const e = layout?.elapsed;
+  if (pl.showTime && e) {
+    const file = filterPath(fontFile(pl.font, actualWeight(pl.font, 400)));
+    const size = Math.round(e.size * k);
+    const sh = pl.shadow ? `:shadowcolor=black@0.6:shadowx=0:shadowy=${Math.max(1, Math.round(size * 0.04))}` : '';
+    const two = '\\:d\\:2';
+    const ms = `%{eif\\:floor(t/60)\\:d}\\:%{eif\\:mod(floor(t)\\,60)${two}}`;
+    const hms = `%{eif\\:floor(t/3600)\\:d}\\:%{eif\\:mod(floor(t/60)\\,60)${two}}\\:%{eif\\:mod(floor(t)\\,60)${two}}`;
+    // 지난 시간: drawFrame 의 formatTime 과 같은 모양 (1시간 전 m:ss, 이후 h:mm:ss). 글자 기준선을 drawFrame 과 맞춘다
+    const dt = (text: string, enable: string) =>
+      `drawtext=fontfile='${file}':fontsize=${size}:fontcolor=${hex(pl.timeColor)}:x=${Math.round(e.x * k)}:y=${Math.round(e.baseline * k)}-ascent${sh}:text='${text}':enable='${enable}'`;
+    last += `,${dt(ms, 'lt(t\\,3600)')}`;
+    if (o.total >= 3600) last += `,${dt(hms, 'gte(t\\,3600)')}`;
+  }
+  chain.push(`${last},format=yuv420p[vout]`);
+  return ['-filter_complex', chain.join(';'), '-map', '[vout]'];
+}

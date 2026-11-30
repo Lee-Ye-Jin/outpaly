@@ -11,10 +11,13 @@ const SNAP = 14; // 기준 좌표에서 이만큼 가까우면 붙는다
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 type Update = (recipe: (s: ProjectSettings) => ProjectSettings) => void;
-type Box = 'title' | 'tracklist' | 'albumArt' | 'lyrics';
-type Kind = Box | 'tracklist-width' | 'lyrics-width';
+type Box = 'title' | 'tracklist' | 'albumArt' | 'lyrics' | 'progress';
+type WidthKind = 'tracklist-width' | 'lyrics-width' | 'progress-width';
+type Kind = Box | WidthKind;
+const WIDTH_OF: Record<string, WidthKind> = { tracklist: 'tracklist-width', lyrics: 'lyrics-width', progress: 'progress-width' };
+const isWidth = (k: Kind): k is WidthKind => k.endsWith('-width');
 /** 너비 손잡이가 바꾸는 칸 */
-const boxOf = (k: Kind): Box => (k === 'tracklist-width' ? 'tracklist' : k === 'lyrics-width' ? 'lyrics' : k);
+const boxOf = (k: Kind): Box => (isWidth(k) ? (k.replace('-width', '') as Box) : k);
 
 /** 사각형의 왼쪽·가운데·오른쪽 (또는 위·가운데·아래) 중 맞춤선에 가장 가까운 것에 붙인다 */
 function snap(start: number, size: number, guides: number[]): { value: number; guide: number | null } {
@@ -68,6 +71,15 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
         albumArtLayer: { ...s.albumArtLayer, position: { x: clamp((r.x + r.w / 2) / W, 0, 1), y: clamp((r.y + r.h / 2) / H, 0, 1) } }
       };
     }
+    if (kind === 'progress') {
+      // 손잡이 칸 = 시간 글자 + 막대. 막대는 칸의 맨 아래에 있다
+      const x = clamp(r.x / W, 0, 0.95);
+      const barCenter = r.y + r.h - s.progressLayer.thickness / 2;
+      return {
+        ...s,
+        progressLayer: { ...s.progressLayer, box: { x, y: clamp(barCenter / H, 0, 1), width: clamp(r.w / W, 0.1, 1 - x) } }
+      };
+    }
     if (kind === 'lyrics') {
       const x = clamp(r.x / W, 0, 0.95);
       return {
@@ -109,7 +121,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
     const dy = (e.clientY - d.sy) * d.scale;
     const free = e.altKey;
 
-    if (d.kind === 'tracklist-width' || d.kind === 'lyrics-width') {
+    if (isWidth(d.kind)) {
       let right = d.start.x + d.start.w + dx;
       let gx: number | null = null;
       if (!free) {
@@ -152,7 +164,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
     const m = moves[e.key];
     if (!m) return;
     e.preventDefault();
-    if (kind === 'tracklist-width' || kind === 'lyrics-width') {
+    if (isWidth(kind)) {
       update(apply(boxOf(kind), { ...rect, w: Math.max(W * 0.1, rect.w + m[0] * step * W) }));
     } else {
       update(apply(boxOf(kind), { ...rect, x: rect.x + m[0] * step * W, y: rect.y + m[1] * step * H }));
@@ -182,7 +194,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
       }`}
       style={pos(r)}
     >
-      {(kind === 'tracklist' || kind === 'lyrics') && (
+      {WIDTH_OF[kind] && (
         <div
           role="slider"
           tabIndex={0}
@@ -190,13 +202,13 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
           aria-valuemin={10}
           aria-valuemax={100}
           aria-valuenow={Math.round((r.w / W) * 100)}
-          onPointerDown={(e) => onPointerDown(e, kind === 'lyrics' ? 'lyrics-width' : 'tracklist-width')}
+          onPointerDown={(e) => onPointerDown(e, WIDTH_OF[kind]!)}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onKeyDown={(e) => {
             e.stopPropagation();
-            onKeyDown(e, kind === 'lyrics' ? 'lyrics-width' : 'tracklist-width');
+            onKeyDown(e, WIDTH_OF[kind]!);
           }}
           className="absolute top-1/2 -right-2 h-8 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border border-white/70 bg-black/50 focus-visible:outline-2 focus-visible:outline-accent"
         />
@@ -212,6 +224,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
       {layout?.tracklist && settings.tracklistLayer.visible && handle('tracklist', layout.tracklist, '트랙리스트')}
       {layout?.albumArt && handle('albumArt', layout.albumArt, '앨범아트')}
       {layout?.lyrics && handle('lyrics', layout.lyrics, '가사')}
+      {layout?.progress && handle('progress', layout.progress, '진행 막대')}
     </div>
   );
 }

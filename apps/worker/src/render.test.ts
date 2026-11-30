@@ -759,3 +759,84 @@ describe('세로 9:16', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('진행 막대·시간', () => {
+  it('막대가 시간에 비례해 차오르고, 지난 시간 글자가 바뀐다', async () => {
+    const { agent } = await signedInAgent(app);
+    const { projectId } = await projectWithTracks(agent); // 6초
+    const p = (await agent.get(`/api/projects/${projectId}`)).body.project;
+    const settings = {
+      ...p.settings,
+      background: { ...p.settings.background, assetId: null, color: '#000000', dim: 0 },
+      titleLayer: { ...p.settings.titleLayer, visible: false },
+      tracklistLayer: { ...p.settings.tracklistLayer, visible: false },
+      songTransition: { video: 0, audio: 0 },
+      progressLayer: {
+        ...p.settings.progressLayer,
+        visible: true,
+        showTime: true,
+        box: { x: 0.1, y: 0.6, width: 0.8 },
+        thickness: 20,
+        color: '#FF0000',
+        timeColor: '#00FF00',
+        timeSize: 60,
+        shadow: false
+      }
+    };
+    await agent.patch(`/api/projects/${projectId}`).send({ settings }).expect(200);
+    const { body } = await agent.post('/api/renders').send({ projectId }).expect(201);
+    await worker.runOnce();
+    const done = (await agent.get(`/api/renders/${body.render.id}`)).body.render;
+    expect(done.status, done.error).toBe('COMPLETED');
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+
+    const frame = async (t: number) => {
+      const png = path.join(os.tmpdir(), `outpaly-progress-${process.pid}-${t}.png`);
+      await store.withLocalFile(out.storageKey, (mp4) =>
+        new Promise<void>((resolve, reject) => {
+          const q = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(t), '-i', mp4, '-frames:v', '1', png]);
+          q.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+        })
+      );
+      const img = await loadImage(png);
+      const c = createCanvas(img.width, img.height);
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      await fs.rm(png, { force: true });
+      return g.getImageData(0, 0, img.width, img.height);
+    };
+    // 막대 가운데 줄(y = 0.6 × 1080)에서 진한 빨강 픽셀 수 = 차오른 길이
+    const filled = (img: { data: Uint8ClampedArray; width: number }) => {
+      const y = Math.round(1080 * 0.6);
+      let n = 0;
+      for (let x = 0; x < img.width; x++) {
+        const i = (y * img.width + x) * 4;
+        if (img.data[i]! > 200 && img.data[i + 1]! < 60) n++;
+      }
+      return n;
+    };
+    /** 막대 위 왼쪽(지난 시간)·오른쪽(전체 시간) 영역의 초록 픽셀 수 */
+    const green = (img: { data: Uint8ClampedArray; width: number }, x0: number, x1: number) => {
+      let n = 0;
+      for (let y = 560; y < 640; y++)
+        for (let x = x0; x < x1; x++) {
+          const i = (y * img.width + x) * 4;
+          if (img.data[i + 1]! > 180 && img.data[i]! < 80) n++;
+        }
+      return n;
+    };
+    const [early, late] = [await frame(1), await frame(5)];
+    const barW = 1920 * 0.8;
+    expect(filled(early) / barW).toBeGreaterThan(0.1);
+    expect(filled(early) / barW).toBeLessThan(0.25); // 1/6 ≈ 0.17
+    expect(filled(late) / barW).toBeGreaterThan(0.75);
+    expect(filled(late) / barW).toBeLessThan(0.9); // 5/6 ≈ 0.83
+    // 지난 시간("0:01" → "0:05")은 글자가 바뀌고, 전체 시간("0:06")은 그대로
+    const left = [green(early, 192, 400), green(late, 192, 400)];
+    expect(left[0]).toBeGreaterThan(100);
+    expect(left[1]).toBeGreaterThan(100);
+    expect(left[0]).not.toBe(left[1]);
+    expect(green(early, 1500, 1728)).toBeGreaterThan(100);
+    expect(Math.abs(green(early, 1500, 1728) - green(late, 1500, 1728))).toBeLessThan(30);
+  });
+});

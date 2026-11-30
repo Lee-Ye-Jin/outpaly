@@ -242,6 +242,8 @@ function Editor({ project }: { project: ProjectDetail }) {
                   className="block w-full rounded-[10px] bg-panel-2 shadow-[0_0_0_1px_var(--color-line)]"
                   label={`${state.title} 미리보기`}
                   onLayout={setLayout}
+                  // 진행 막대: 0.1초 단위로만 다시 그린다
+                  progressTime={state.settings.progressLayer.visible ? Math.round(player.time * 10) / 10 : undefined}
                   // 가사 영상: 늘 재생 시각 기준. 플레이리스트: 재생 중에만 (곡 사이 화면 페이드)
                   clock={lyricsMode ? (anySynced && docs.length > 0 ? player : undefined) : player.playing && !usingPlaceholder ? player : undefined}
                 />
