@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useState, type CSSProperties, type Dispatch } from 'react';
 import { Link, useParams } from 'react-router';
 import {
+  RENDER_STATUS_LABEL,
+  isActiveRender,
   maxTracksFor,
   toProjectTrackDoc,
+  type RenderJobDto,
   type LyricLine,
   type ProjectDetail,
   type ProjectDoc,
@@ -28,6 +31,7 @@ import { useAutosave } from './useAutosave.ts';
 import { usePlaylistPlayer } from './usePlaylistPlayer.ts';
 import { useProjectTracks } from './useProjectTracks.ts';
 import { useUploads } from './useUploads.ts';
+import { useProjectRender } from './useProjectRender.ts';
 
 type Load = { kind: 'loading' } | { kind: 'ready'; project: ProjectDetail } | { kind: 'notFound' } | { kind: 'error'; message: string };
 
@@ -98,6 +102,7 @@ const PLACEHOLDER_LYRICS: LyricLine[] = ['가사를 넣으면', '이렇게 한 �
 function Editor({ project }: { project: ProjectDetail }) {
   const [state, dispatch] = useReducer(editorReducer, project, initEditor);
   useAutosave(state, dispatch);
+  const renderState = useProjectRender(project.id);
   const update = useCallback((recipe: (s: ProjectSettings) => ProjectSettings) => dispatch({ type: 'updateSettings', recipe }), []);
   const lyricsMode = state.settings.kind === 'lyrics';
   const maxTracks = maxTracksFor(state.settings.kind);
@@ -173,8 +178,9 @@ function Editor({ project }: { project: ProjectDetail }) {
   return (
     // 넓은 화면: 편집기를 창 높이에 고정하고 양쪽 패널만 각자 스크롤. 좁은 화면: 위아래로 쌓고 페이지 스크롤
     <div className="flex min-h-screen flex-col lg:h-screen lg:min-h-0 lg:overflow-hidden">
-      <TopBar state={state} dispatch={dispatch} tracksBusy={pts.busy} trackCount={pts.tracks.length} />
+      <TopBar state={state} dispatch={dispatch} tracksBusy={pts.busy} trackCount={pts.tracks.length} render={renderState.render} />
       {state.conflict && <ConflictBanner state={state} dispatch={dispatch} />}
+      {renderState.notice && <RenderNotice job={renderState.notice} onClose={renderState.dismissNotice} />}
       {pts.error && (
         <div role="alert" className="flex items-center gap-3 border-b border-warn/40 bg-warn/10 px-5 py-2.5 text-sm">
           <p className="flex-1">{pts.error}</p>
@@ -359,12 +365,14 @@ function TopBar({
   state,
   dispatch,
   tracksBusy,
-  trackCount
+  trackCount,
+  render
 }: {
   state: EditorState;
   dispatch: Dispatch<EditorAction>;
   tracksBusy: boolean;
   trackCount: number;
+  render: RenderJobDto | null;
 }) {
   const err = titleError(state);
   return (
@@ -391,6 +399,7 @@ function TopBar({
       />
       <SaveIndicator state={state} dispatch={dispatch} tracksBusy={tracksBusy} />
       <div className="flex-1" />
+      {render && isActiveRender(render.status) && <RenderChip job={render} projectId={state.projectId} />}
       {trackCount > 0 ? (
         // 편집기를 떠날 때 남은 변경은 keepalive 로 저장된다 (useAutosave, useProjectTracks)
         <Link
@@ -413,6 +422,54 @@ function TopBar({
         </button>
       )}
     </header>
+  );
+}
+
+// 영상을 만드는 중일 때만 보이는 작은 상태 표시. 누르면 MP4 화면으로
+function RenderChip({ job, projectId }: { job: RenderJobDto; projectId: string }) {
+  const queued = job.status === 'QUEUED';
+  const pct = Math.max(0, Math.min(100, Math.round(job.progress)));
+  return (
+    <Link
+      to={`/projects/${projectId}/export`}
+      role="status"
+      aria-live="polite"
+      className="flex min-h-10 min-w-28 flex-col justify-center gap-1 rounded-[10px] border border-line-strong px-3 text-xs hover:bg-panel-2"
+    >
+      <span className="tabular-nums">{queued ? RENDER_STATUS_LABEL.QUEUED : `${RENDER_STATUS_LABEL.PROCESSING} ${pct}%`}</span>
+      {!queued && (
+        <span className="h-1 overflow-hidden rounded-full bg-panel-2" aria-hidden>
+          <span className="block h-full bg-accent transition-[width]" style={{ width: `${pct}%` }} />
+        </span>
+      )}
+    </Link>
+  );
+}
+
+// 편집 중에 영상 제작이 끝났을 때 알리는 줄
+function RenderNotice({ job, onClose }: { job: RenderJobDto; onClose: () => void }) {
+  const done = job.status === 'COMPLETED';
+  const exportTo = `/projects/${job.projectId}/export`;
+  const linkCls = 'inline-flex min-h-10 items-center rounded-lg border border-line-strong px-3 hover:bg-panel-2';
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`flex flex-wrap items-center gap-3 border-b px-5 py-2.5 text-sm ${done ? 'border-line bg-panel-2' : 'border-warn/40 bg-warn/10'}`}
+    >
+      <p className="flex-1">{done ? '영상이 완성됐어요.' : `영상을 만들지 못했어요: ${job.error ?? '알 수 없는 오류'}`}</p>
+      {done && job.output && (
+        <a href={job.output.downloadUrl} download className="inline-flex min-h-10 items-center rounded-lg bg-accent px-3 font-semibold text-accent-ink">
+          받기
+        </a>
+      )}
+      <Link to={exportTo} className={linkCls}>
+        MP4 화면으로
+      </Link>
+      <button type="button" onClick={onClose} className="min-h-10 rounded-lg border border-line-strong px-3 hover:bg-panel-2">
+        닫기
+      </button>
+    </div>
   );
 }
 
