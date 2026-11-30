@@ -4,6 +4,7 @@ import { ColorInput, FontSelect, Range, Section, Segmented, TextInput, Toggle } 
 import { BackgroundSection } from './BackgroundSection.tsx';
 import { AlbumArtSection, LyricsStyleSection } from './LyricsDesign.tsx';
 import { LayoutPresetSection } from './LayoutPresets.tsx';
+import { MyTemplatesSection } from './MyTemplates.tsx';
 
 type Update = (recipe: (s: ProjectSettings) => ProjectSettings) => void;
 
@@ -62,6 +63,7 @@ export function DesignPanel({
   return (
     <div className="flex flex-col gap-5 p-5">
       <LayoutPresetSection settings={s} update={update} previewDoc={previewDoc} current={current} />
+      <MyTemplatesSection settings={s} update={update} previewDoc={previewDoc} current={current} />
 
       <Section title="출력">
         <Segmented

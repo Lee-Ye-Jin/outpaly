@@ -10,6 +10,7 @@ import { storageRouter } from './modules/storage/storage.routes.ts';
 import { rendersRouter } from './modules/renders/renders.routes.ts';
 import { assetsRouter } from './modules/assets/assets.routes.ts';
 import { trashRouter, usageHandler } from './modules/trash/trash.routes.ts';
+import { templatesRouter } from './modules/templates/templates.routes.ts';
 import { requireAuth } from './middleware/auth.ts';
 import { loadSession } from './middleware/auth.ts';
 import { checkOrigin } from './middleware/origin.ts';
@@ -33,6 +34,7 @@ export function createApp() {
   app.use('/api/renders', rendersRouter);
   app.use('/api/assets', assetsRouter);
   app.use('/api/trash', trashRouter);
+  app.use('/api/templates', templatesRouter);
   app.get('/api/usage', requireAuth, usageHandler);
   app.use('/api/storage', storageRouter); // 로컬 저장소 업로드 (S3 로 바꾸면 쓰지 않음)
 

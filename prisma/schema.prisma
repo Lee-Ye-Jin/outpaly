@@ -25,6 +25,7 @@ model User {
   tracks     Track[]
   assets     Asset[]
   renderJobs RenderJob[]
+  templates  DesignTemplate[]
 
   @@map("users")
 }
@@ -196,4 +197,20 @@ model RenderOutput {
 
   @@index([renderJobId])
   @@map("render_outputs")
+}
+
+/// 내 디자인 템플릿: 프로젝트의 디자인 설정(ProjectSettings)을 이름 붙여 저장. 가사·제목 글자는 저장하지 않는다
+model DesignTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String
+  /// playlist / lyrics (같은 종류의 프로젝트에만 적용)
+  kind      String
+  settings  Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("design_templates")
 }

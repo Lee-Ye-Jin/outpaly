@@ -9,3 +9,4 @@ export * from './assets.ts';
 export { FONT_CATALOG, FONT_IDS, fontWeights, type FontCategory, type FontSpec } from './fonts.ts';
 export * from './trash.ts';
 export * from './layout-presets.ts';
+export * from './templates.ts';
