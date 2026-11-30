@@ -173,12 +173,13 @@ export function LyricsPanel(p: Props) {
     else stopSync();
   };
 
-  /** 한 줄 전으로: 방금 맞춘 줄로 돌아가 그 2초 전부터 다시 듣는다 */
+  /** 한 줄 전으로: 방금 맞춘 줄로 돌아가 그 2초 전부터 다시 듣는다. 잘못 맞춘 시간은 지워서 화면이 앞서 넘어가지 않게 한다 */
   const back = () => {
     if (sync === null) return;
     const j = Math.max(0, sync - 1);
     setSync(j);
     const t = p.lines[j]?.time;
+    if (t != null) change(p.lines.map((l, k) => (k === j ? { ...l, time: null } : l)));
     p.player.playFrom(t != null ? Math.max(0, t - trimStart - 2) : 0);
   };
 
@@ -832,7 +833,7 @@ function SyncBox(props: {
           type="button"
           onClick={props.onBack}
           className="min-h-9 rounded-lg border border-line-strong text-[13px] hover:bg-panel-2"
-          title="Backspace · 한 줄 전으로 가서 다시 들어요"
+          title="Backspace · 한 줄 전으로 가서 다시 들어요 (그 줄 시간은 지워져요)"
         >
           ← 한 줄 전
         </button>
