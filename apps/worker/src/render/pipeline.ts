@@ -9,9 +9,9 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
+import { createCanvas, loadImage, type Canvas, type Image } from '@napi-rs/canvas';
 import { playedDuration, renderPlan, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
-import { actualWeight, drawFrameState, serverFonts, type FrameContext, type FrameLayout } from '@outpaly/render-core';
+import { actualWeight, crossfadeFromOpacity, drawFrame, serverFonts, type FrameContext, type FrameLayout } from '@outpaly/render-core';
 import { baseFrame, type ProjectDoc, type RenderSnapshot } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
 import { probeDuration, RenderCancelledError, runFfmpeg } from './ffmpeg.ts';
@@ -85,23 +85,65 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
     images.set(assetId, await ctx.store.withLocalFile(storageKey, (p) => loadImage(p)));
   }
   const imageOf = (id: string): Image | null => images.get(id) ?? null;
-  const canvas = createCanvas(width, height);
-  const c2d = canvas.getContext('2d') as unknown as FrameContext<Image>;
-  // 곡 사이 크로스페이드: 전 곡 화면을 그려 둘 보조 캔버스
-  const scratchCanvas = createCanvas(width, height);
-  const scratch = { ctx: scratchCanvas.getContext('2d') as unknown as FrameContext<Image>, image: scratchCanvas as unknown as Image };
   const segments = renderPlan(doc, fps);
   let frameLayout: FrameLayout | null = null;
+  const canvasCtx = (c: Canvas) => c.getContext('2d') as unknown as FrameContext<Image>;
+  const asImage = (c: Canvas) => c as unknown as Image;
+
+  // 속도: 프레임 저장(인코딩)이 가장 오래 걸려서 캔버스 여러 장을 돌려 쓰며 동시에 인코딩한다.
+  // PNG 대신 고화질 JPEG: 장당 약 70ms → 20ms. 어차피 H.264 로 다시 압축하므로 화질 차이는 보이지 않는다
+  const POOL = 4;
+  const pool = Array.from({ length: POOL }, () => {
+    const canvas = createCanvas(width, height);
+    return { canvas, ctx: canvasCtx(canvas), pending: null as Promise<void> | null };
+  });
+
+  // 가사 영상: 바뀌지 않는 층(흐린 배경·앨범아트·제목·진행 막대 바탕)은 한 번만 그려 두고, 프레임마다 가사만 덧그린다
+  let base: Canvas | null = null;
+  if (doc.kind === 'lyrics') {
+    base = createCanvas(width, height);
+    frameLayout = drawFrame(canvasCtx(base), doc, -1, imageOf, serverFonts, null, null, 'static');
+  }
+  // 플레이리스트: 곡 화면을 한 번 그려 두고, 곡 사이 크로스페이드는 그려 둔 두 화면을 섞기만 한다
+  const screens = new Map<number, Canvas>();
+  const screenOf = (current: number): Canvas => {
+    let c = screens.get(current);
+    if (!c) {
+      c = createCanvas(width, height);
+      const drawn = drawFrame(canvasCtx(c), doc, current, imageOf, serverFonts);
+      frameLayout ??= drawn;
+      screens.set(current, c);
+      // 곡 순서대로 그리므로 최근 몇 장만 들고 있으면 된다 (긴 플레이리스트에서 메모리가 늘지 않게)
+      if (screens.size > 3) screens.delete(screens.keys().next().value!);
+    }
+    return c;
+  };
+
   const frames: string[] = [];
   for (const [i, seg] of segments.entries()) {
     throwIfCancelled(ctx.signal);
-    const drawn = drawFrameState(c2d, doc, seg.state, imageOf, serverFonts, scratch);
-    frameLayout ??= drawn;
-    const file = path.join(ctx.workDir, `frame_${String(i).padStart(5, '0')}.png`);
-    await fs.writeFile(file, await canvas.encode('png'));
+    const slot = pool[i % POOL]!;
+    if (slot.pending) await slot.pending;
+    const g = slot.ctx;
+    const { current, transition } = seg.state;
+    if (base) {
+      g.drawImage(asImage(base), 0, 0, width, height);
+      drawFrame(g, doc, current, imageOf, serverFonts, transition, null, 'dynamic');
+    } else {
+      g.drawImage(asImage(screenOf(current)), 0, 0, width, height);
+      if (transition && transition.from !== current) {
+        g.save();
+        g.globalAlpha = crossfadeFromOpacity(transition.progress);
+        g.drawImage(asImage(screenOf(transition.from)), 0, 0, width, height);
+        g.restore();
+      }
+    }
+    const file = path.join(ctx.workDir, `frame_${String(i).padStart(5, '0')}.jpg`);
+    slot.pending = slot.canvas.encode('jpeg', 95).then((buf) => fs.writeFile(file, buf));
     frames.push(file);
     report('PREPARING', (i + 1) / segments.length);
   }
+  await Promise.all(pool.map((p) => p.pending));
   throwIfCancelled(ctx.signal);
 
   // 영상 입력 목록은 인코딩을 시작하기 전에 만든다.
@@ -137,7 +179,18 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   });
   const concat = `${doc.tracks.map((_, i) => `[a${i}]`).join('')}concat=n=${doc.tracks.length}:v=0:a=1[aout]`;
   const audio = runFfmpeg(
-    [...inputs.flatMap((p) => ['-i', p]), '-filter_complex', [...chains, concat].join(';'), '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k', audioPath],
+    [
+      ...inputs.flatMap((p) => ['-i', p]),
+      '-filter_complex',
+      [...chains, concat].join(';'),
+      '-map',
+      '[aout]',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '192k',
+      audioPath
+    ],
     {
       ffmpegPath: ctx.ffmpegPath,
       signal: both,
@@ -152,29 +205,47 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const videoPath = path.join(ctx.workDir, 'video.mp4');
   // 비주얼라이저는 완성된 오디오를 입력으로 쓰므로 오디오가 끝난 뒤 영상을 만든다 (없으면 둘을 동시에)
   const withViz = !!doc.visualizerLayer?.visible && !!frameLayout?.visualizer;
-  const startVideo = () => runFfmpeg(
-    [
-      '-f', 'concat', '-safe', '0', '-i', framesList,
-      ...(withViz ? ['-i', audioPath] : []),
-      // 마지막 화면 늘리기(tpad) + 진행 막대 + 비주얼라이저: videoFilter 참고
-      ...videoFilter(doc, frameLayout, { width, height, fps, total }, withViz),
-      '-r', String(fps), '-fps_mode', 'cfr',
-      '-c:v', 'libx264', '-tune', 'stillimage', '-preset', 'veryfast', '-crf', '20',
-      '-g', String(fps * 10),
-      '-t', total.toFixed(3),
-      '-an',
-      videoPath
-    ],
-    {
-      ffmpegPath: ctx.ffmpegPath,
-      signal: both,
-      totalSec: total,
-      onProgress: (r) => {
-        videoP = r;
-        processing();
+  const startVideo = () =>
+    runFfmpeg(
+      [
+        '-f',
+        'concat',
+        '-safe',
+        '0',
+        '-i',
+        framesList,
+        ...(withViz ? ['-i', audioPath] : []),
+        // 마지막 화면 늘리기(tpad) + 진행 막대 + 비주얼라이저: videoFilter 참고
+        ...videoFilter(doc, frameLayout, { width, height, fps, total }, withViz),
+        '-r',
+        String(fps),
+        '-fps_mode',
+        'cfr',
+        '-c:v',
+        'libx264',
+        '-tune',
+        'stillimage',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '20',
+        '-g',
+        String(fps * 10),
+        '-t',
+        total.toFixed(3),
+        '-an',
+        videoPath
+      ],
+      {
+        ffmpegPath: ctx.ffmpegPath,
+        signal: both,
+        totalSec: total,
+        onProgress: (r) => {
+          videoP = r;
+          processing();
+        }
       }
-    }
-  );
+    );
   const video = withViz ? audio.then(startVideo) : startVideo();
 
   const stopOther = (e: unknown) => {
@@ -191,15 +262,18 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   }
 
   const outputPath = path.join(ctx.workDir, 'output.mp4');
-  await runFfmpeg(['-i', videoPath, '-i', audioPath, '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', total.toFixed(3), '-movflags', '+faststart', outputPath], {
-    ffmpegPath: ctx.ffmpegPath,
-    signal: ctx.signal,
-    totalSec: total,
-    onProgress: (r) => {
-      muxP = r;
-      processing();
+  await runFfmpeg(
+    ['-i', videoPath, '-i', audioPath, '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', total.toFixed(3), '-movflags', '+faststart', outputPath],
+    {
+      ffmpegPath: ctx.ffmpegPath,
+      signal: ctx.signal,
+      totalSec: total,
+      onProgress: (r) => {
+        muxP = r;
+        processing();
+      }
     }
-  });
+  );
   report('PROCESSING', 1);
 
   const actualDuration = await probeDuration(ctx.ffmpegPath, outputPath);
@@ -212,7 +286,6 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
     timestamps: timestampsText(doc.tracks)
   };
 }
-
 
 /** 필터 문자열 안의 파일 경로: C:\a\b.ttf → C\:/a/b.ttf */
 const filterPath = (p: string) => path.resolve(p).replace(/\\/g, '/').replace(/:/g, '\\:');
@@ -241,18 +314,21 @@ function videoFilter(
 
   const k = o.width / baseFrame(doc.output).width;
   const hex = (c: string) => `0x${c.slice(1)}`;
-  /** 기준 화면 좌표의 사각형 → 출력 픽셀 (화면 안으로, 크기는 짝수 아니어도 됨) */
+  /** 기준 화면 좌표의 사각형 → 출력 픽셀. YUV 4:2:0 이라 위치·크기를 짝수로 맞춘다 (홀수면 crop 이 한 칸 밀린다) */
+  const even = (n: number) => 2 * Math.round(n / 2);
   const px = (r: { x: number; y: number; w: number; h: number }) => {
-    const x = Math.min(o.width - 2, Math.max(0, Math.round(r.x * k)));
-    const y = Math.min(o.height - 2, Math.max(0, Math.round(r.y * k)));
-    return { x, y, w: Math.max(2, Math.min(o.width - x, Math.round(r.w * k))), h: Math.max(1, Math.min(o.height - y, Math.round(r.h * k))) };
+    const x = Math.min(o.width - 2, Math.max(0, even(r.x * k)));
+    const y = Math.min(o.height - 2, Math.max(0, even(r.y * k)));
+    return { x, y, w: Math.max(2, Math.min(o.width - x, even(r.w * k))), h: Math.max(2, Math.min(o.height - y, even(r.h * k))) };
   };
 
   const chain = [
     // 입력(concat)은 그림이 바뀔 때만 프레임이 있어 필터의 t 가 그 사이에 멈춘다. 그래서 30fps 단색 바탕을 주 입력으로 두고
-    // 그림을 겹친다 (overlay 는 마지막 그림만 들고 있어 메모리가 일정하다. fps 필터는 긴 정지 화면에서 메모리가 터진다)
-    `color=c=black:s=${o.width}x${o.height}:r=${o.fps}[cv]`,
-    `[cv][0:v]overlay=format=rgb:eof_action=repeat[v0]`
+    // 그림을 겹친다 (overlay 는 마지막 그림만 들고 있어 메모리가 일정하다. fps 필터는 긴 정지 화면에서 메모리가 터진다).
+    // 전부 YUV 4:2:0 으로 처리한다: RGB 로 겹치면 프레임마다 색 변환을 해서 3배 느리다 (2분 영상 측정: RGB 7배속, YUV 21배속)
+    `color=c=black:s=${o.width}x${o.height}:r=${o.fps},format=yuv420p[cv]`,
+    `[0:v]format=yuv420p[img]`,
+    `[cv][img]overlay=format=yuv420:eof_action=repeat[v0]`
   ];
   let cur = 'v0';
 
@@ -266,7 +342,7 @@ function videoFilter(
     chain.push(
       // 스테레오면 두 번째 채널이 기본색(흰색)으로 겹쳐 그려진다 → 모노로 합쳐서 한 색으로
       `[1:a]aformat=channel_layouts=mono,${draw},format=rgba,colorchannelmixer=aa=${v.opacity}[viz]`,
-      `[${cur}][viz]overlay=${r.x}:${r.y}:eof_action=repeat[v1]`
+      `[${cur}][viz]overlay=${r.x}:${r.y}:format=yuv420:eof_action=repeat[v1]`
     );
     cur = 'v1';
   }
@@ -276,11 +352,11 @@ function videoFilter(
     chain.push(
       `[${cur}]split[base][r]`,
       `[r]crop=${b.w}:${b.h}:${b.x}:${b.y}[reg]`,
-      `color=c=${hex(pl.color)}:s=${b.w}x${b.h}:r=${o.fps}[fill]`,
+      `color=c=${hex(pl.color)}:s=${b.w}x${b.h}:r=${o.fps},format=yuv420p[fill]`,
       // 막대 칸 크기의 색 띠를 왼쪽 밖에서 시간에 비례해 밀어 넣는다 = 차오르는 막대
-      `[reg][fill]overlay=x='-w+W*t/${o.total}':shortest=1[regf]`
+      `[reg][fill]overlay=x='-w+W*t/${o.total}':shortest=1:format=yuv420[regf]`
     );
-    let last = `[base][regf]overlay=${b.x}:${b.y}`;
+    let last = `[base][regf]overlay=${b.x}:${b.y}:format=yuv420`;
     const e = layout?.elapsed;
     if (pl.showTime && e) {
       const file = filterPath(fontFile(pl.font, actualWeight(pl.font, 400)));

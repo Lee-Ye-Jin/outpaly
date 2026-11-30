@@ -339,3 +339,24 @@ describe('번역 가사', () => {
     expect(y['Hello']).toBeLessThan(b.texts[0]!.y);
   });
 });
+
+describe('층 나눠 그리기 (렌더 속도)', () => {
+  it('static 은 가사 없이 배경·제목, dynamic 은 배경 없이 가사만 그린다', () => {
+    const s = createDefaultSettings('가사', 'lyrics');
+    s.titleLayer.text = '곡 제목';
+    s.lyricsLayer.lines = [{ time: 0, text: '가사 한 줄', translation: '' }];
+    const doc: ProjectDoc = { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
+    const st = recorder();
+    const stText = textRecorder();
+    drawFrame(st.ctx, doc, 0, null, undefined, null, null, 'static');
+    drawFrame(stText.ctx, doc, 0, null, undefined, null, null, 'static');
+    expect(st.calls.some((c) => c.op === 'rect')).toBe(true);
+    expect(stText.texts.map((t) => t.text)).toEqual(['곡 제목']);
+    const dy = recorder();
+    const dyText = textRecorder();
+    drawFrame(dy.ctx, doc, 0, null, undefined, null, null, 'dynamic');
+    drawFrame(dyText.ctx, doc, 0, null, undefined, null, null, 'dynamic');
+    expect(dy.calls.some((c) => c.op === 'rect')).toBe(false);
+    expect(dyText.texts.map((t) => t.text)).toEqual(['가사 한 줄']);
+  });
+});

@@ -195,8 +195,15 @@ export function drawFrame<I extends FrameImage>(
   fonts: FontResolver = browserFonts,
   transition: FrameTransition | null = null,
   /** 진행 막대의 지금 시각 (초). 미리보기만 준다. null 이면 막대 바탕과 전체 시간만 (차오르는 막대·지난 시간은 렌더러가 FFmpeg 로) */
-  progressTime: number | null = null
+  progressTime: number | null = null,
+  /**
+   * 무엇을 그릴지. static = 바뀌지 않는 층(배경·흐림·앨범아트·제목·진행 막대 바탕), dynamic = 바뀌는 층(가사·트랙리스트).
+   * 렌더러가 가사 영상에서 static 을 한 번만 그려 두고 프레임마다 dynamic 만 덧그린다 (흐린 배경을 매번 다시 그리지 않게)
+   */
+  part: 'all' | 'static' | 'dynamic' = 'all'
 ): FrameLayout {
+  const drawStatic = part !== 'dynamic';
+  const drawDynamic = part !== 'static';
   const font = (id: FontId, weight: FontWeight, size: number) => {
     const f = fonts(id, weight);
     return `${f.weight} ${size}px "${f.family}"`;
@@ -215,7 +222,16 @@ export function drawFrame<I extends FrameImage>(
     return id === bg.assetId ? images : null; // 한 장만 받았으면 배경 이미지
   };
   const bgImage = lookup(bg.assetId);
-  const layout: FrameLayout = { title: null, tracklist: null, albumArt: null, lyrics: null, progress: null, progressBar: null, elapsed: null, visualizer: null };
+  const layout: FrameLayout = {
+    title: null,
+    tracklist: null,
+    albumArt: null,
+    lyrics: null,
+    progress: null,
+    progressBar: null,
+    elapsed: null,
+    visualizer: null
+  };
 
   ctx.save();
   ctx.scale(k, k);
@@ -237,32 +253,34 @@ export function drawFrame<I extends FrameImage>(
   };
 
   // 배경
-  ctx.fillStyle = bg.color;
-  ctx.fillRect(0, 0, W, H);
-  if (bgImage) {
-    const r = backgroundRect(bgImage, bg, { width: W, height: H });
-    if (bg.blur > 0 && 'filter' in ctx) {
-      // 흐림 반경은 변환(scale)을 따르지 않으므로 실제 픽셀 비율을 곱한다 (썸네일도 같은 정도로 흐리게)
-      ctx.save();
-      ctx.filter = `blur(${bg.blur * px}px)`;
-      // 화면 채우기면 가장자리가 어둡게 번지지 않도록 흐림 반경만큼 크게 그린다
-      const m = bg.fit === 'cover' ? bg.blur * 2 : 0;
-      ctx.drawImage(bgImage, r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m);
-      ctx.restore();
-    } else {
-      ctx.drawImage(bgImage, r.x, r.y, r.w, r.h);
-    }
-  }
-  if (bg.dim > 0) {
-    ctx.fillStyle = `rgba(0,0,0,${bg.dim})`;
+  if (drawStatic) {
+    ctx.fillStyle = bg.color;
     ctx.fillRect(0, 0, W, H);
+    if (bgImage) {
+      const r = backgroundRect(bgImage, bg, { width: W, height: H });
+      if (bg.blur > 0 && 'filter' in ctx) {
+        // 흐림 반경은 변환(scale)을 따르지 않으므로 실제 픽셀 비율을 곱한다 (썸네일도 같은 정도로 흐리게)
+        ctx.save();
+        ctx.filter = `blur(${bg.blur * px}px)`;
+        // 화면 채우기면 가장자리가 어둡게 번지지 않도록 흐림 반경만큼 크게 그린다
+        const m = bg.fit === 'cover' ? bg.blur * 2 : 0;
+        ctx.drawImage(bgImage, r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m);
+        ctx.restore();
+      } else {
+        ctx.drawImage(bgImage, r.x, r.y, r.w, r.h);
+      }
+    }
+    if (bg.dim > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${bg.dim})`;
+      ctx.fillRect(0, 0, W, H);
+    }
   }
 
   ctx.textBaseline = 'top';
 
   // 앨범아트 (가사 영상): 정사각형으로 가운데를 잘라 그린다
   const art = doc.albumArtLayer;
-  const artImage = lyricsMode && art.visible ? lookup(albumArtAssetId(doc)) : null;
+  const artImage = drawStatic && lyricsMode && art.visible ? lookup(albumArtAssetId(doc)) : null;
   if (artImage) {
     // 한 변 = 화면의 짧은 쪽 × size (가로 화면이면 높이, 세로 화면이면 너비 기준)
     const size = art.size * Math.min(W, H);
@@ -298,7 +316,7 @@ export function drawFrame<I extends FrameImage>(
   }
 
   // 제목: position 은 정렬 기준점 (left = 왼쪽 끝, center = 가운데, right = 오른쪽 끝)
-  if (tl.visible && (tl.text || tl.subtitle)) {
+  if (drawStatic && tl.visible && (tl.text || tl.subtitle)) {
     const ax = tl.position.x * W;
     const y = tl.position.y * H;
     const maxW = W * 0.9;
@@ -329,7 +347,7 @@ export function drawFrame<I extends FrameImage>(
   // 가사 (가사 영상): 지금 줄을 칸의 세로 가운데에, 앞뒤 줄은 작고 흐리게.
   // 전환 중이면 전(from)·후(current) 배치를 계산해 사이를 그린다 (slide: 위치·크기 보간, fade: 서로 겹쳐 흐리게)
   const ly = doc.lyricsLayer;
-  if (lyricsMode && ly.visible && ly.lines.length > 0) {
+  if (drawDynamic && lyricsMode && ly.visible && ly.lines.length > 0) {
     const boxX = ly.box.x * W;
     const boxW = Math.max(W * 0.05, Math.min(ly.box.width * W, W - boxX));
     const cy = ly.box.y * H;
@@ -439,7 +457,7 @@ export function drawFrame<I extends FrameImage>(
   }
 
   // 트랙리스트 (플레이리스트만)
-  if (!lyricsMode && ll.visible && doc.tracks.length > 0) {
+  if (drawDynamic && !lyricsMode && ll.visible && doc.tracks.length > 0) {
     const starts = computeStarts(doc.tracks);
     const box = tracklistBox(ll, doc.tracks.length, { width: W, height: H });
     const colGap = 3 * cqw;
@@ -469,12 +487,18 @@ export function drawFrame<I extends FrameImage>(
   }
 
   const vz = doc.visualizerLayer;
-  if (vz?.visible) layout.visualizer = { x: vz.box.x * W, y: vz.box.y * H, w: Math.min(vz.box.width * W, W - vz.box.x * W), h: Math.min(vz.box.height * H, H - vz.box.y * H) };
+  if (vz?.visible)
+    layout.visualizer = {
+      x: vz.box.x * W,
+      y: vz.box.y * H,
+      w: Math.min(vz.box.width * W, W - vz.box.x * W),
+      h: Math.min(vz.box.height * H, H - vz.box.y * H)
+    };
 
   // 진행 막대와 시간
   const pl = doc.progressLayer;
   const total = totalDuration(doc.tracks);
-  if (pl?.visible && total > 0) {
+  if (drawStatic && pl?.visible && total > 0) {
     const bx = pl.box.x * W;
     const bw = Math.max(W * 0.05, Math.min(pl.box.width * W, W - bx));
     const th = pl.thickness;
@@ -507,6 +531,12 @@ export function drawFrame<I extends FrameImage>(
   return layout;
 }
 
+/** 곡 사이 크로스페이드에서 전 곡 화면의 불투명도 (진행률 0 → 1, 부드럽게 시작해 부드럽게 끝나는 smoothstep) */
+export function crossfadeFromOpacity(progress: number): number {
+  const p = Math.max(0, Math.min(1, progress));
+  return 1 - p * p * (3 - 2 * p);
+}
+
 /** 곡 사이 크로스페이드에 쓰는 보조 캔버스 (본 캔버스와 같은 크기·같은 변환으로 준비해서 넘긴다) */
 export interface ScratchCanvas<I extends FrameImage> {
   ctx: FrameContext<I>;
@@ -534,11 +564,8 @@ export function drawFrameState<I extends FrameImage>(
   const layout = drawFrame(ctx, doc, state.current, images, fonts, null, progressTime);
   if (t && scratch && t.from !== state.current) {
     drawFrame(scratch.ctx, doc, t.from, images, fonts, null, progressTime);
-    // 부드럽게 시작해서 부드럽게 끝나는 곡선 (smoothstep)
-    const p = Math.max(0, Math.min(1, t.progress));
-    const eased = p * p * (3 - 2 * p);
     ctx.save();
-    ctx.globalAlpha = 1 - eased;
+    ctx.globalAlpha = crossfadeFromOpacity(t.progress);
     ctx.drawImage(scratch.image, 0, 0, doc.output.width, doc.output.height);
     ctx.restore();
   }
