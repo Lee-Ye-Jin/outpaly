@@ -209,7 +209,7 @@ describe('drawFrame 배치', () => {
 describe('가사 영상', () => {
   const lyrics = (lines: string[], tweak: (s: ReturnType<typeof createDefaultSettings>) => void = () => {}): ProjectDoc => {
     const s = createDefaultSettings('가사', 'lyrics');
-    s.lyricsLayer.lines = lines.map((text, i) => ({ time: i * 5, text }));
+    s.lyricsLayer.lines = lines.map((text, i) => ({ time: i * 5, text, translation: '' }));
     tweak(s);
     return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
   };
@@ -246,7 +246,7 @@ describe('가사 영상', () => {
 
   it('플레이리스트에서는 가사를 그리지 않는다', () => {
     const { ctx, texts } = textRecorder();
-    drawFrame(ctx, withTracks(2, (s) => (s.lyricsLayer.lines = [{ time: 0, text: '가사' }])), 0, null);
+    drawFrame(ctx, withTracks(2, (s) => (s.lyricsLayer.lines = [{ time: 0, text: '가사', translation: '' }])), 0, null);
     expect(texts.some((t) => t.text === '가사')).toBe(false);
   });
 });
@@ -255,7 +255,7 @@ describe('가사 전환', () => {
   const lyricsDoc = (transition: 'slide' | 'fade'): ProjectDoc => {
     const s = createDefaultSettings('가사', 'lyrics');
     s.lyricsLayer.transition = transition;
-    s.lyricsLayer.lines = ['첫째', '둘째', '셋째', '넷째'].map((text, i) => ({ time: i * 5, text }));
+    s.lyricsLayer.lines = ['첫째', '둘째', '셋째', '넷째'].map((text, i) => ({ time: i * 5, text, translation: '' }));
     return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
   };
   const ys = (d: ProjectDoc, current: number, t: { from: number; progress: number } | null) => {
@@ -316,5 +316,26 @@ describe('세로 9:16', () => {
     expect(layout.title!.x + layout.title!.w / 2).toBeCloseTo(540);
     expect(layout.title!.y).toBeCloseTo(960);
     expect(texts.length).toBeGreaterThan(0);
+  });
+});
+
+describe('번역 가사', () => {
+  it('번역은 원문 바로 아래에 작게 그리고, 끄면 그리지 않는다', () => {
+    const make = (show: boolean): ProjectDoc => {
+      const s = createDefaultSettings('가사', 'lyrics');
+      s.lyricsLayer.contextLines = 0;
+      s.lyricsLayer.showTranslation = show;
+      s.lyricsLayer.lines = [{ time: 0, text: 'Hello', translation: '안녕' }];
+      return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
+    };
+    const a = textRecorder();
+    drawFrame(a.ctx, make(true), 0, null);
+    const y = Object.fromEntries(a.texts.map((t) => [t.text, t.y]));
+    expect(y['안녕']).toBeGreaterThan(y['Hello']!);
+    // 원문 + 번역 덩어리의 가운데가 칸 가운데 (540)
+    const b = textRecorder();
+    drawFrame(b.ctx, make(false), 0, null);
+    expect(b.texts.map((t) => t.text)).toEqual(['Hello']);
+    expect(y['Hello']).toBeLessThan(b.texts[0]!.y);
   });
 });

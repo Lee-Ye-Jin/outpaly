@@ -14,11 +14,11 @@ import {
   toLrc
 } from './lyrics.ts';
 
-const line = (time: number | null, text: string) => ({ time, text });
+const line = (time: number | null, text: string, translation = '') => ({ time, text, translation });
 
 function lyricsDoc(lines: { time: number | null; text: string }[], trim: { start?: number; end?: number | null } = {}): ProjectDoc {
   const s = createDefaultSettings('가사', 'lyrics');
-  s.lyricsLayer.lines = lines;
+  s.lyricsLayer.lines = lines.map((l) => ({ translation: '', ...l }));
   return {
     ...s,
     title: '가사',
@@ -125,5 +125,18 @@ describe('줄 편집', () => {
   });
   it('중간부터 시간 지우기', () => {
     expect(clearLyricTimesFrom([line(1, 'a'), line(2, 'b'), line(3, 'c')], 1)).toEqual([line(1, 'a'), line(null, 'b'), line(null, 'c')]);
+  });
+});
+
+describe('번역 가사', () => {
+  it('.lrc 에서 같은 시각의 두 번째 줄은 번역, 쓸 때도 같은 모양', () => {
+    const r = parseLrc('[00:01.00]Hello\n[00:01.00]안녕\n[00:03.00]World\n');
+    expect(r.lines).toEqual([line(1, 'Hello', '안녕'), line(3, 'World')]);
+    expect(toLrc(r.lines)).toBe('[00:01.00]Hello\n[00:01.00]안녕\n[00:03.00]World\n');
+  });
+  it('텍스트를 고치거나 줄을 옮겨도 번역은 원문을 따라간다', () => {
+    const old = [line(1, 'a', '에이'), line(2, 'b', '비')];
+    expect(relinkLyricTimes(old, ['b', 'a'])[0]).toEqual(line(2, 'b', '비'));
+    expect(moveLyricText(old, 1, 0)).toEqual([line(1, 'b', '비'), line(2, 'a', '에이')]);
   });
 });

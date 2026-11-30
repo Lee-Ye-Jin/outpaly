@@ -145,7 +145,9 @@ export const MAX_LYRIC_LINES = 500;
 /** 가사 한 줄. time 은 원곡 기준 초 (.lrc 와 같은 기준, 구간을 잘라도 그대로). null = 아직 싱크 안 맞춤 */
 export const LyricLine = z.object({
   time: z.number().min(0).max(36_000).nullable(),
-  text: z.string().max(200)
+  text: z.string().max(200),
+  /** 번역 (원문 아래 작은 글자). 없으면 빈 문자열 */
+  translation: z.string().max(200).default('')
 });
 export type LyricLine = z.infer<typeof LyricLine>;
 
@@ -170,6 +172,8 @@ export const LyricsLayer = z.object({
   lineSpacing: z.number().min(0.6).max(2.5),
   /** 줄이 바뀔 때: none = 바로, fade = 흐려졌다 나타남, slide = 위로 밀려 올라감 */
   transition: LyricsTransition.default('slide'),
+  /** 번역 줄 보이기 (번역을 넣은 줄만) */
+  showTranslation: z.boolean().default(true),
   /** 전환 시간 (초) */
   transitionDuration: z.number().min(0.1).max(1.5).default(0.4)
 });
@@ -202,7 +206,8 @@ export function defaultLyricsLayer(): LyricsLayer {
     contextLines: 1,
     lineSpacing: 1,
     transition: 'slide',
-    transitionDuration: 0.4
+    transitionDuration: 0.4,
+    showTranslation: true
   };
 }
 

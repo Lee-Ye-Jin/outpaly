@@ -146,6 +146,7 @@ export function LyricsStyleSection({ settings: s, update }: { settings: ProjectS
   return (
     <Section title="가사 글자">
       <Toggle label="화면에 가사 표시" checked={ly.visible} onChange={(visible) => set({ visible })} />
+      <Toggle label="번역 줄 보이기 (번역을 넣은 줄만)" checked={ly.showTranslation} onChange={(showTranslation) => set({ showTranslation })} />
       <FontSelect label="글꼴" value={ly.font} onChange={(font) => set({ font })} />
       <Range label="크기 (지금 줄)" value={ly.size} min={20} max={140} step={1} format={px} onChange={(size) => set({ size })} />
       <Segmented

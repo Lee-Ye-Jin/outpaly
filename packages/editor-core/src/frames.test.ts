@@ -6,7 +6,7 @@ function doc(transition: 'none' | 'fade' | 'slide', times: number[], duration = 
   const s = createDefaultSettings('가사', 'lyrics');
   s.lyricsLayer.transition = transition;
   s.lyricsLayer.transitionDuration = 0.4;
-  s.lyricsLayer.lines = times.map((time, i) => ({ time, text: `줄${i}` }));
+  s.lyricsLayer.lines = times.map((time, i) => ({ time, text: `줄${i}`, translation: '' }));
   return {
     ...s,
     title: '가사',

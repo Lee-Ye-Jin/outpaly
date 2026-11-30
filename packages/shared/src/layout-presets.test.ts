@@ -16,7 +16,7 @@ describe('배치 프리셋', () => {
     const s = createDefaultSettings('가사', 'lyrics');
     s.background.color = '#123456';
     s.lyricsLayer.font = 'gowun-dodum';
-    s.lyricsLayer.lines = [{ time: 1, text: '가사' }];
+    s.lyricsLayer.lines = [{ time: 1, text: '가사', translation: '' }];
     s.titleLayer.color = '#ABCDEF';
     for (const p of layoutPresetsFor('lyrics')) {
       const out = p.apply(s);

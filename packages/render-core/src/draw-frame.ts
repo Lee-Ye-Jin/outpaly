@@ -333,12 +333,20 @@ export function drawFrame<I extends FrameImage>(
     const cy = ly.box.y * H;
     const rowH = (size: number) => size * 1.3 * ly.lineSpacing;
     const gap = ly.size * 0.45 * ly.lineSpacing;
-    type Item = { i: number; on: boolean; size: number; rows: string[]; top: number; alpha: number };
+    // tr: 번역 줄 (원문 아래, 0.6배 크기)
+    type Item = { i: number; on: boolean; size: number; rows: string[]; tr: string[]; top: number; alpha: number };
+    const trRatio = 0.6;
     const block = (i: number, on: boolean) => {
       const size = on ? ly.size : ly.size * 0.8;
       ctx.font = font(ly.font, on ? 700 : 400, size);
       const rows = wrapText(ctx, ly.lines[i]?.text ?? '', boxW);
-      return { i, on, size, rows, h: rows.length * rowH(size) };
+      const translation = ly.showTranslation ? (ly.lines[i]?.translation ?? '') : '';
+      let tr: string[] = [];
+      if (translation) {
+        ctx.font = font(ly.font, 400, size * trRatio);
+        tr = wrapText(ctx, translation, boxW, 2);
+      }
+      return { i, on, size, rows, tr, h: rows.length * rowH(size) + tr.length * rowH(size * trRatio) };
     };
     /** c 번째 줄이 지금 줄일 때의 배치 */
     const arrange = (c: number) => {
@@ -374,6 +382,16 @@ export function drawFrame<I extends FrameImage>(
         // 줄 높이 안에서 글자를 세로 가운데에
         ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), b.top + k * rowH(b.size) + (rowH(b.size) - b.size * 1.15) / 2);
       });
+      if (b.tr.length > 0) {
+        const ts = b.size * trRatio;
+        const top = b.top + b.rows.length * rowH(b.size);
+        ctx.font = font(ly.font, 400, ts);
+        ctx.globalAlpha = Math.min(1, b.alpha) * 0.85;
+        b.tr.forEach((row, k) => {
+          const w = ctx.measureText(row).width;
+          ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), top + k * rowH(ts) + (rowH(ts) - ts * 1.15) / 2);
+        });
+      }
       ctx.globalAlpha = 1;
     };
     shadow(ly.shadow, ly.size);
@@ -403,6 +421,7 @@ export function drawFrame<I extends FrameImage>(
               on: p < 0.5 ? x.on : y.on,
               // 지금 줄이었거나 될 줄은 큰 글자 기준으로 줄바꿈한 것을 쓴다 (커지는 동안 칸을 넘지 않게)
               rows: x.on ? x.rows : y.rows,
+              tr: x.on ? x.tr : y.tr,
               size: lerp(x.size, y.size),
               top: lerp(x.top, y.top),
               alpha: lerp(x.alpha, y.alpha)
