@@ -1,8 +1,9 @@
 // 프레임 한 장 그리기. 브라우저 <canvas> 미리보기와 Worker(@napi-rs/canvas) 렌더가 같은 함수를 쓴다.
-// spikes/ffmpeg-render/src/draw-frame.mjs 를 옮긴 것. 좌표는 1920x1080 기준 (1cqw = 19.2px).
+// spikes/ffmpeg-render/src/draw-frame.mjs 를 옮긴 것.
+// 좌표는 기준 화면 기준: 가로 1920x1080 (1cqw = 19.2px), 세로 1080x1920 (1cqw = 10.8px). shared 의 baseFrame()
 
 import { computeStarts, easeOutCubic, formatTime, type FrameTransition } from '@outpaly/editor-core';
-import { albumArtAssetId, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
+import { albumArtAssetId, baseFrame, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { browserFonts, type FontResolver, type FontWeight } from './fonts.ts';
 import type { FontId } from '@outpaly/shared';
 
@@ -144,18 +145,22 @@ function roundedPath(ctx: FrameContext<never>, x: number, y: number, w: number, 
 }
 
 /** 트랙리스트 줄 높이 */
-export const tracklistLineHeight = (ll: ProjectDoc['tracklistLayer']) => (ll.size * 1.3 + 0.7 * CQW) * ll.lineSpacing;
+export const tracklistLineHeight = (ll: ProjectDoc['tracklistLayer'], cqw = CQW) => (ll.size * 1.3 + 0.7 * cqw) * ll.lineSpacing;
 
 /** 트랙리스트를 놓을 칸. 직접 배치(box)가 있으면 그것을, 없으면 기본 배치(position)를 쓴다 */
-export function tracklistBox(ll: ProjectDoc['tracklistLayer'], trackCount: number) {
+export function tracklistBox(ll: ProjectDoc['tracklistLayer'], trackCount: number, base = { width: BASE_W, height: BASE_H }) {
+  const { width: W, height: H } = base;
+  const cqw = W / 100;
   const cols = ll.columns ?? (ll.position === 'bottom' ? 2 : 1);
   const rows = Math.ceil(trackCount / cols);
-  const lineH = tracklistLineHeight(ll);
-  if (ll.box) return { x: ll.box.x * BASE_W, y: ll.box.y * BASE_H, width: ll.box.width * BASE_W, cols, rows, lineH };
+  const lineH = tracklistLineHeight(ll, cqw);
+  if (ll.box) return { x: ll.box.x * W, y: ll.box.y * H, width: ll.box.width * W, cols, rows, lineH };
+  // 세로 화면은 옆에 둘 자리가 좁아서 왼쪽·오른쪽도 제목 아래 넓은 칸에 둔다
+  const portrait = H > W;
   const presets = {
-    right: { x: BASE_W - 35 * CQW, y: 14 * CQW, width: 30 * CQW },
-    left: { x: 5 * CQW, y: 18 * CQW, width: 30 * CQW },
-    bottom: { x: 5 * CQW, y: BASE_H - 5 * CQW - rows * lineH, width: BASE_W - 10 * CQW }
+    right: portrait ? { x: 8 * cqw, y: H * 0.3, width: 84 * cqw } : { x: W - 35 * cqw, y: 14 * cqw, width: 30 * cqw },
+    left: portrait ? { x: 8 * cqw, y: H * 0.3, width: 84 * cqw } : { x: 5 * cqw, y: 18 * cqw, width: 30 * cqw },
+    bottom: { x: 5 * cqw, y: H - 5 * cqw - rows * lineH, width: W - 10 * cqw }
   };
   return { ...presets[ll.position], cols, rows, lineH };
 }
@@ -186,7 +191,10 @@ export function drawFrame<I extends FrameImage>(
     const f = fonts(id, weight);
     return `${f.weight} ${size}px "${f.family}"`;
   };
-  const k = doc.output.width / BASE_W;
+  // 기준 화면: 가로 1920x1080, 세로 1080x1920. 실제 출력(720p 등)은 k 배로 줄여 그린다
+  const { width: W, height: H } = baseFrame(doc.output);
+  const cqw = W / 100;
+  const k = doc.output.width / W;
   const { titleLayer: tl, tracklistLayer: ll } = doc;
   // 곡마다 배경이 다를 수 있다 (없으면 프로젝트 배경). bgImage 는 그 배경의 이미지
   const bg = effectiveBackground(doc, current);
@@ -220,9 +228,9 @@ export function drawFrame<I extends FrameImage>(
 
   // 배경
   ctx.fillStyle = bg.color;
-  ctx.fillRect(0, 0, BASE_W, BASE_H);
+  ctx.fillRect(0, 0, W, H);
   if (bgImage) {
-    const r = backgroundRect(bgImage, bg);
+    const r = backgroundRect(bgImage, bg, { width: W, height: H });
     if (bg.blur > 0 && 'filter' in ctx) {
       // 흐림 반경은 변환(scale)을 따르지 않으므로 실제 픽셀 비율을 곱한다 (썸네일도 같은 정도로 흐리게)
       ctx.save();
@@ -237,7 +245,7 @@ export function drawFrame<I extends FrameImage>(
   }
   if (bg.dim > 0) {
     ctx.fillStyle = `rgba(0,0,0,${bg.dim})`;
-    ctx.fillRect(0, 0, BASE_W, BASE_H);
+    ctx.fillRect(0, 0, W, H);
   }
 
   ctx.textBaseline = 'top';
@@ -246,9 +254,10 @@ export function drawFrame<I extends FrameImage>(
   const art = doc.albumArtLayer;
   const artImage = lyricsMode && art.visible ? lookup(albumArtAssetId(doc)) : null;
   if (artImage) {
-    const size = art.size * BASE_H;
-    const x = art.position.x * BASE_W - size / 2;
-    const y = art.position.y * BASE_H - size / 2;
+    // 한 변 = 화면의 짧은 쪽 × size (가로 화면이면 높이, 세로 화면이면 너비 기준)
+    const size = art.size * Math.min(W, H);
+    const x = art.position.x * W - size / 2;
+    const y = art.position.y * H - size / 2;
     const path = () => {
       if (art.shape === 'circle') {
         ctx.beginPath();
@@ -280,9 +289,9 @@ export function drawFrame<I extends FrameImage>(
 
   // 제목: position 은 정렬 기준점 (left = 왼쪽 끝, center = 가운데, right = 오른쪽 끝)
   if (tl.visible && (tl.text || tl.subtitle)) {
-    const ax = tl.position.x * BASE_W;
-    const y = tl.position.y * BASE_H;
-    const maxW = BASE_W * 0.9;
+    const ax = tl.position.x * W;
+    const y = tl.position.y * H;
+    const maxW = W * 0.9;
     shadow(tl.shadow, tl.size);
 
     ctx.font = font(tl.font, 700, tl.size);
@@ -291,7 +300,7 @@ export function drawFrame<I extends FrameImage>(
     ctx.font = font(tl.font, 400, tl.subtitleSize);
     const sub = tl.subtitle ? ellipsize(ctx, tl.subtitle, maxW) : '';
     const subW = sub ? ctx.measureText(sub).width : 0;
-    const subY = y + tl.size * 1.05 + 0.8 * CQW;
+    const subY = y + tl.size * 1.05 + 0.8 * cqw;
 
     const blockW = Math.max(titleW, subW);
     const left = tl.align === 'center' ? ax - blockW / 2 : tl.align === 'right' ? ax - blockW : ax;
@@ -311,9 +320,9 @@ export function drawFrame<I extends FrameImage>(
   // 전환 중이면 전(from)·후(current) 배치를 계산해 사이를 그린다 (slide: 위치·크기 보간, fade: 서로 겹쳐 흐리게)
   const ly = doc.lyricsLayer;
   if (lyricsMode && ly.visible && ly.lines.length > 0) {
-    const boxX = ly.box.x * BASE_W;
-    const boxW = Math.max(BASE_W * 0.05, Math.min(ly.box.width * BASE_W, BASE_W - boxX));
-    const cy = ly.box.y * BASE_H;
+    const boxX = ly.box.x * W;
+    const boxW = Math.max(W * 0.05, Math.min(ly.box.width * W, W - boxX));
+    const cy = ly.box.y * H;
     const rowH = (size: number) => size * 1.3 * ly.lineSpacing;
     const gap = ly.size * 0.45 * ly.lineSpacing;
     type Item = { i: number; on: boolean; size: number; rows: string[]; top: number; alpha: number };
@@ -403,12 +412,12 @@ export function drawFrame<I extends FrameImage>(
   // 트랙리스트 (플레이리스트만)
   if (!lyricsMode && ll.visible && doc.tracks.length > 0) {
     const starts = computeStarts(doc.tracks);
-    const box = tracklistBox(ll, doc.tracks.length);
-    const colGap = 3 * CQW;
+    const box = tracklistBox(ll, doc.tracks.length, { width: W, height: H });
+    const colGap = 3 * cqw;
     const colW = (box.width - (box.cols - 1) * colGap) / box.cols;
     // 타임스탬프 칸 너비는 항상 보통 굵기로 잰다 (강조된 곡의 제목만 밀리지 않게)
     ctx.font = font(ll.font, 400, ll.size);
-    const tsWidth = ll.showTimestamps ? ctx.measureText('0:00:00').width * 0.75 + 1.4 * CQW : 0;
+    const tsWidth = ll.showTimestamps ? ctx.measureText('0:00:00').width * 0.75 + 1.4 * cqw : 0;
     shadow(ll.shadow, ll.size);
 
     doc.tracks.forEach((t, i) => {

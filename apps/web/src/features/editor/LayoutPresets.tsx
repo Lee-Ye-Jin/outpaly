@@ -1,7 +1,7 @@
 // 디자인 탭 맨 위 "배치" 카드: 지금 프로젝트 내용으로 각 프리셋을 그려 보여 주고, 누르면 적용한다.
 
 import { useMemo, useState } from 'react';
-import { layoutPresetsFor, type LayoutPreset, type ProjectDoc, type ProjectSettings } from '@outpaly/shared';
+import { layoutPresetsFor, orientationOf, type LayoutPreset, type ProjectDoc, type ProjectSettings } from '@outpaly/shared';
 import { ProjectCanvas } from '../render/ProjectCanvas.tsx';
 import { Section } from './controls.tsx';
 
@@ -45,7 +45,7 @@ export function LayoutPresetSection({
   previewDoc: ProjectDoc;
   current: number;
 }) {
-  const presets = layoutPresetsFor(settings.kind);
+  const presets = layoutPresetsFor(settings.kind, orientationOf(settings.output));
   // 방금 적용하기 전의 배치 (되돌리기용). 배치만 되돌리므로 그 사이 바꾼 색·글꼴은 그대로 남는다
   const [before, setBefore] = useState<{ layout: Layout; name: string } | null>(null);
 

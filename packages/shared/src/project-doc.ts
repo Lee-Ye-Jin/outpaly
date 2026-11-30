@@ -1,5 +1,5 @@
 // ProjectDoc: 편집기·미리보기·렌더러가 함께 쓰는 데이터 계약 (기획안 "Project JSON 초안")
-// 좌표와 크기는 모두 1920x1080 기준. 시간은 초 단위.
+// 좌표와 크기는 기준 화면(가로 1920x1080, 세로 1080x1920) 기준. 위치는 대부분 화면 비율(0~1). 시간은 초 단위.
 
 import { z } from 'zod';
 import { FONT_IDS, type FontId as FontIdType } from './fonts.ts';
@@ -10,11 +10,30 @@ const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const FontId = z.enum(FONT_IDS);
 export type FontId = FontIdType;
 
-export const OutputSettings = z.object({
-  width: z.union([z.literal(1920), z.literal(1280)]),
-  height: z.union([z.literal(1080), z.literal(720)]),
-  fps: z.literal(30)
-});
+/** 고를 수 있는 출력 크기: 가로(유튜브) 1080p·720p, 세로(쇼츠·릴스) 1080p·720p */
+export const OUTPUT_SIZES = [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+  { width: 1080, height: 1920 },
+  { width: 720, height: 1280 }
+] as const;
+
+export const OutputSettings = z
+  .object({
+    width: z.union([z.literal(1920), z.literal(1280), z.literal(1080), z.literal(720)]),
+    height: z.union([z.literal(1080), z.literal(720), z.literal(1920), z.literal(1280)]),
+    fps: z.literal(30)
+  })
+  .refine((o) => OUTPUT_SIZES.some((x) => x.width === o.width && x.height === o.height), { error: '지원하지 않는 출력 크기예요.' });
+export type OutputSettings = z.infer<typeof OutputSettings>;
+
+export type Orientation = 'landscape' | 'portrait';
+export const orientationOf = (o: { width: number; height: number }): Orientation => (o.height > o.width ? 'portrait' : 'landscape');
+
+/** 좌표의 기준 화면. 가로 1920x1080, 세로 1080x1920 (해상도가 720p 여도 같은 기준으로 그리고 줄인다) */
+export function baseFrame(o: { width: number; height: number }): { width: number; height: number } {
+  return orientationOf(o) === 'portrait' ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
+}
 
 // Phase 5 에서 추가한 칸은 .default() 를 둔다: 그 전에 저장된 프로젝트도 그대로 열려야 하기 때문
 export const BackgroundSettings = z.object({

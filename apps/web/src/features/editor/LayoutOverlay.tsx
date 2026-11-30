@@ -1,16 +1,12 @@
 // 미리보기 위에서 제목·트랙리스트(가사 영상: 앨범아트·가사)를 끌어 옮기는 손잡이.
-// - 좌표는 모두 drawFrame 과 같은 1920x1080 기준. 화면에 보이는 크기와의 비율만 곱한다
+// - 좌표는 모두 drawFrame 과 같은 기준 화면 (가로 1920x1080, 세로 1080x1920). 화면에 보이는 크기와의 비율만 곱한다
 // - 화면 가운데·가장자리(5% 여백) 근처에서는 맞춤선에 붙는다 (Alt 를 누르고 끌면 붙지 않음)
 // - 키보드: 손잡이에 포커스 → 화살표 0.5% (Shift 와 함께 5%)
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import type { ProjectSettings } from '@outpaly/shared';
+import { baseFrame, type ProjectSettings } from '@outpaly/shared';
 import type { FrameLayout, Rect } from '@outpaly/render-core';
 
-const W = 1920;
-const H = 1080;
-const GUIDES_X = [W * 0.05, W * 0.5, W * 0.95];
-const GUIDES_Y = [H * 0.05, H * 0.5, H * 0.95];
 const SNAP = 14; // 기준 좌표에서 이만큼 가까우면 붙는다
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -38,6 +34,9 @@ function titleAnchor(left: number, w: number, align: ProjectSettings['titleLayer
 }
 
 export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayout | null; settings: ProjectSettings; update: Update }) {
+  const { width: W, height: H } = baseFrame(settings.output);
+  const GUIDES_X = [W * 0.05, W * 0.5, W * 0.95];
+  const GUIDES_Y = [H * 0.05, H * 0.5, H * 0.95];
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<{ kind: Kind; sx: number; sy: number; start: Rect; scale: number } | null>(null);
   const frame = useRef<number | null>(null);

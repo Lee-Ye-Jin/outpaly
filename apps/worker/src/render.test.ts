@@ -719,3 +719,43 @@ describe('곡 사이 페이드', () => {
     });
   });
 });
+
+describe('세로 9:16', () => {
+  it('세로 720x1280 으로 고르면 세로 MP4 가 나오고, 길이·프레임 수가 맞다', async () => {
+    const { agent } = await signedInAgent(app);
+    const created = (await agent.post('/api/projects').send({ title: '세로', kind: 'lyrics' }).expect(201)).body.project;
+    const track = (await uploadTrack(agent, makeWav(2), 'audio/wav', '노래.wav')).body.track;
+    await agent.post(`/api/projects/${created.id}/tracks`).send({ trackIds: [track.id] }).expect(201);
+    const s = created.settings;
+    const settings = {
+      ...s,
+      output: { width: 720, height: 1280, fps: 30 },
+      lyricsLayer: { ...s.lyricsLayer, lines: [{ time: 0.5, text: '세로 가사' }] }
+    };
+    await agent.patch(`/api/projects/${created.id}`).send({ settings }).expect(200);
+    const { body } = await agent.post('/api/renders').send({ projectId: created.id }).expect(201);
+    expect(body.render).toMatchObject({ width: 720, height: 1280 });
+    await worker.runOnce();
+    const done = (await agent.get(`/api/renders/${body.render.id}`)).body.render;
+    expect(done.status).toBe('COMPLETED');
+    expect([done.output.width, done.output.height]).toEqual([720, 1280]);
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+    await store.withLocalFile(out.storageKey, async (mp4) => {
+      const size = await new Promise<string>((resolve) => {
+        const p = spawn(ffmpegPath, ['-hide_banner', '-i', mp4]);
+        let err = '';
+        p.stderr.on('data', (d: Buffer) => (err += d.toString()));
+        p.on('close', () => resolve(err.match(/Video:.*?, (\d{3,5}x\d{3,5})/)?.[1] ?? ''));
+      });
+      expect(size).toBe('720x1280');
+      expect(await videoFrameCount(mp4)).toBe(60);
+    });
+  });
+
+  it('지원하지 않는 크기(1920x1920)는 저장할 수 없다', async () => {
+    const { agent } = await signedInAgent(app);
+    const created = (await agent.post('/api/projects').send({ title: '이상한 크기' })).body.project;
+    const res = await agent.patch(`/api/projects/${created.id}`).send({ settings: { ...created.settings, output: { width: 1920, height: 1920, fps: 30 } } });
+    expect(res.status).toBe(400);
+  });
+});

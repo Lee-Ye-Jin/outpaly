@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUT_PRESETS, layoutPresetsFor } from './layout-presets.ts';
+import { LAYOUT_PRESETS, layoutPresetsFor, withOutput } from './layout-presets.ts';
 import { ProjectSettings, createDefaultSettings } from './project-doc.ts';
 
 describe('배치 프리셋', () => {
@@ -34,5 +34,28 @@ describe('배치 프리셋', () => {
     expect(out.lyricsLayer.box).toEqual(s.lyricsLayer.box);
     expect(out.albumArtLayer.position).toEqual(s.albumArtLayer.position);
     expect(out.titleLayer.position).toEqual(s.titleLayer.position);
+  });
+});
+
+describe('세로 9:16', () => {
+  it('세로 프리셋이 따로 있고, 방향을 바꾸면 그 방향의 첫 배치가 적용된다', () => {
+    for (const kind of ['playlist', 'lyrics'] as const) {
+      const portrait = layoutPresetsFor(kind, 'portrait');
+      expect(portrait.length).toBeGreaterThan(1);
+      const s = createDefaultSettings('x', kind);
+      const v = withOutput(s, { width: 1080, height: 1920, fps: 30 });
+      expect(v.output).toEqual({ width: 1080, height: 1920, fps: 30 });
+      expect(v).toEqual(portrait[0]!.apply({ ...s, output: v.output }));
+      expect(ProjectSettings.safeParse(v).success).toBe(true);
+      // 해상도만 바꾸면 배치는 그대로
+      const small = withOutput(v, { width: 720, height: 1280, fps: 30 });
+      expect(small.titleLayer).toEqual(v.titleLayer);
+    }
+  });
+
+  it('지원하지 않는 크기 조합은 저장할 수 없다', () => {
+    const s = createDefaultSettings('x');
+    expect(ProjectSettings.safeParse({ ...s, output: { width: 1920, height: 1920, fps: 30 } }).success).toBe(false);
+    expect(ProjectSettings.safeParse({ ...s, output: { width: 720, height: 1280, fps: 30 } }).success).toBe(true);
   });
 });

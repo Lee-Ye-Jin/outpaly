@@ -299,3 +299,22 @@ describe('곡 사이 크로스페이드', () => {
     expect(s2.calls).toEqual([]);
   });
 });
+
+describe('세로 9:16', () => {
+  it('기준 화면이 1080x1920 이 되어 위치 비율이 세로 화면에 맞게 그려진다', () => {
+    const s = createDefaultSettings('세로');
+    s.output = { width: 720, height: 1280, fps: 30 };
+    s.titleLayer.position = { x: 0.5, y: 0.5 };
+    s.titleLayer.align = 'center';
+    s.tracklistLayer.visible = false;
+    const scales: number[] = [];
+    const { ctx, texts } = textRecorder();
+    ctx.scale = (x) => void scales.push(x);
+    const layout = drawFrame(ctx, { ...s, title: '세로', tracks: [] }, -1, null);
+    expect(scales[0]).toBeCloseTo(720 / 1080);
+    // 가운데 정렬 제목의 가운데 = 1080 의 절반, 세로 위치 = 1920 의 절반
+    expect(layout.title!.x + layout.title!.w / 2).toBeCloseTo(540);
+    expect(layout.title!.y).toBeCloseTo(960);
+    expect(texts.length).toBeGreaterThan(0);
+  });
+});

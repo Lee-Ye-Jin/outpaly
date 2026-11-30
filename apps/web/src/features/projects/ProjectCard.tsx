@@ -47,7 +47,15 @@ export function ProjectCard(props: {
   return (
     <li className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-panel focus-within:border-line-strong hover:border-line-strong">
       <Link to={`/projects/${p.id}`} className="block focus:outline-none" aria-label={`${p.title} 편집하기`}>
-        <ProjectCanvas doc={doc} pixelWidth={480} className="block w-full bg-panel-2" label={`${p.title} 썸네일`} />
+        {/* 세로 영상도 카드 높이를 맞추려고 16:9 칸 안에 가운데 놓는다 */}
+        <div className="flex aspect-video items-center justify-center bg-panel-2">
+          <ProjectCanvas
+            doc={doc}
+            pixelWidth={doc.output.height > doc.output.width ? 270 : 480}
+            className={doc.output.height > doc.output.width ? 'block h-full w-auto' : 'block w-full'}
+            label={`${p.title} 썸네일`}
+          />
+        </div>
       </Link>
       <div className="flex items-start gap-1 py-2.5 pr-2 pl-4">
         <Link to={`/projects/${p.id}`} className="flex min-w-0 flex-1 flex-col gap-1 py-1 hover:underline-offset-4">

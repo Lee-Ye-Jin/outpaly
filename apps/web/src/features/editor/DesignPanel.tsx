@@ -1,4 +1,4 @@
-import { createDefaultSettings, type ProjectDoc, type ProjectSettings, type TextAlign } from '@outpaly/shared';
+import { baseFrame, createDefaultSettings, orientationOf, withOutput, type ProjectDoc, type ProjectSettings, type TextAlign } from '@outpaly/shared';
 import type { FrameLayout } from '@outpaly/render-core';
 import { ColorInput, FontSelect, Range, Section, Segmented, TextInput, Toggle } from './controls.tsx';
 import { BackgroundSection } from './BackgroundSection.tsx';
@@ -12,6 +12,15 @@ const ALIGN_OPTIONS: { value: TextAlign; label: string }[] = [
   { value: 'center', label: '가운데' },
   { value: 'right', label: '오른쪽' }
 ];
+/** 방향·해상도 → 출력 크기 */
+const outputFor = (portrait: boolean, hd: boolean): ProjectSettings['output'] =>
+  portrait
+    ? hd
+      ? { width: 1080, height: 1920, fps: 30 }
+      : { width: 720, height: 1280, fps: 30 }
+    : hd
+      ? { width: 1920, height: 1080, fps: 30 }
+      : { width: 1280, height: 720, fps: 30 };
 const px = (v: number) => `${Math.round(v)}px`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const times = (v: number) => `${v.toFixed(2).replace(/\.?0+$/, '')}배`;
@@ -40,12 +49,14 @@ export function DesignPanel({
     const r = layout?.title;
     if (!r) return title({ align });
     const anchor = r.x + (align === 'center' ? r.w / 2 : align === 'right' ? r.w : 0);
-    title({ align, position: { x: Math.min(1, Math.max(0, anchor / 1920)), y: s.titleLayer.position.y } });
+    title({ align, position: { x: Math.min(1, Math.max(0, anchor / baseFrame(s.output).width)), y: s.titleLayer.position.y } });
   }
 
   const ll = s.tracklistLayer;
   const custom = ll.box !== null;
   const lyrics = s.kind === 'lyrics';
+  const portrait = orientationOf(s.output) === 'portrait';
+  const hd = Math.max(s.output.width, s.output.height) === 1920;
   const titleHome = createDefaultSettings('', s.kind).titleLayer;
 
   return (
@@ -54,22 +65,26 @@ export function DesignPanel({
 
       <Section title="출력">
         <Segmented
+          label="화면 방향"
+          value={portrait ? 'portrait' : 'landscape'}
+          options={[
+            { value: 'landscape', label: '가로 16:9' },
+            { value: 'portrait', label: '세로 9:16' }
+          ]}
+          onChange={(v) => update((x) => withOutput(x, outputFor(v === 'portrait', hd)))}
+        />
+        <Segmented
           label="해상도"
-          value={s.output.width === 1920 ? '1080' : '720'}
+          value={hd ? '1080' : '720'}
           options={[
             { value: '1080', label: '1080p' },
             { value: '720', label: '720p' }
           ]}
-          onChange={(v) =>
-            update((x) => ({
-              ...x,
-              output: v === '1080' ? { width: 1920, height: 1080, fps: 30 } : { width: 1280, height: 720, fps: 30 }
-            }))
-          }
+          onChange={(v) => update((x) => withOutput(x, outputFor(portrait, v === '1080')))}
         />
         <p className="text-xs leading-relaxed text-text-3">
-          {s.output.width === 1920 ? '1920×1080 · 유튜브 권장.' : '1280×720 · 렌더가 조금 빨라요.'} 구도는 같고 선명도만 달라요. 미리보기는
-          화면에 맞춰 줄여 보여 줘요. 차이는 미리보기 아래 '실제 크기로 보기'로 확인할 수 있어요.
+          {s.output.width}×{s.output.height} · {portrait ? '쇼츠·릴스용 세로 영상.' : hd ? '유튜브 권장.' : '렌더가 조금 빨라요.'} 1080p·720p 는 구도가 같고
+          선명도만 달라요. 방향을 바꾸면 그 방향에 맞는 배치로 바뀌어요 (배치 카드의 되돌리기는 배치만 되돌려요).
         </p>
       </Section>
 
