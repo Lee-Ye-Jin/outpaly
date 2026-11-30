@@ -160,6 +160,27 @@ export function LyricsStyleSection({ settings: s, update }: { settings: ProjectS
         onChange={(v) => set({ contextLines: Number(v) })}
       />
       <Range label="줄 간격" value={ly.lineSpacing} min={0.6} max={2.5} step={0.05} format={times} onChange={(lineSpacing) => set({ lineSpacing })} />
+      <Segmented
+        label="줄이 바뀔 때"
+        value={ly.transition}
+        options={[
+          { value: 'none', label: '바로' },
+          { value: 'fade', label: '페이드' },
+          { value: 'slide', label: '위로 슬라이드' }
+        ]}
+        onChange={(transition) => set({ transition })}
+      />
+      {ly.transition !== 'none' && (
+        <Range
+          label="전환 시간"
+          value={ly.transitionDuration}
+          min={0.1}
+          max={1.5}
+          step={0.05}
+          format={(v) => `${v.toFixed(2).replace(/0$/, '')}초`}
+          onChange={(transitionDuration) => set({ transitionDuration })}
+        />
+      )}
       <Range
         label="가사 칸 너비"
         value={ly.box.width}

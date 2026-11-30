@@ -1,6 +1,7 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { albumArtAssetId, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { drawFrame, type FrameLayout } from '@outpaly/render-core';
+import { frameStateAt, type FrameState } from '@outpaly/editor-core';
 import { assetsApi } from '../../services/assets-api.ts';
 import { useFonts } from './useFontsReady.ts';
 import { useImage } from './useImage.ts';
@@ -16,10 +17,43 @@ interface Props {
   label: string;
   /** 그린 뒤 제목·트랙리스트 위치를 알려 준다 (편집기의 끌기 손잡이) */
   onLayout?: (layout: FrameLayout) => void;
+  /**
+   * 가사 영상 재생 시계. 주면 current 대신 시각으로 화면 상태를 정하고,
+   * 재생 중에는 화면 갱신마다(requestAnimationFrame) 그려 가사 전환이 MP4 와 같이 부드럽게 움직인다
+   */
+  clock?: { playing: boolean; time: number; now: () => number };
 }
 
+const sameState = (a: FrameState | null, b: FrameState) =>
+  !!a && a.current === b.current && a.transition?.from === b.transition?.from && a.transition?.progress === b.transition?.progress;
+
 /** 서버 렌더러와 같은 drawFrame() 으로 그린다. 그래서 여기서 보이는 그대로 MP4 가 나온다. */
-export function ProjectCanvas({ doc, current = -1, pixelWidth, className, style, label, onLayout }: Props) {
+export function ProjectCanvas({ doc, current: currentProp = -1, pixelWidth, className, style, label, onLayout, clock }: Props) {
+  // ---- 가사 전환 애니메이션 ----
+  const [anim, setAnim] = useState<FrameState | null>(null);
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
+  const animated = !!clock && doc.kind === 'lyrics';
+  const playing = !!clock?.playing;
+  const pausedTime = playing ? null : (clock?.time ?? null);
+  useEffect(() => {
+    if (!animated) return setAnim(null);
+    if (!playing) return setAnim(frameStateAt(doc, pausedTime ?? 0));
+    let raf = 0;
+    const tick = () => {
+      const c = clockRef.current;
+      if (c) {
+        const st = frameStateAt(doc, c.now());
+        setAnim((prev) => (sameState(prev, st) ? prev : st));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [animated, playing, pausedTime, doc]);
+  const current = anim?.current ?? currentProp;
+  const transition = anim?.transition ?? null;
+
   const ref = useRef<HTMLCanvasElement>(null);
   const onLayoutRef = useRef(onLayout);
   onLayoutRef.current = onLayout;
@@ -51,10 +85,11 @@ export function ProjectCanvas({ doc, current = -1, pixelWidth, className, style,
     ctx.scale(width / doc.output.width, width / doc.output.width);
     const images = (id: string) =>
       id === assetId && bg.status === 'ready' ? bg.image : id === artId && art.status === 'ready' ? art.image : null;
-    const layout = drawFrame<HTMLImageElement>(ctx, doc, current, images);
+    const layout = drawFrame<HTMLImageElement>(ctx, doc, current, images, undefined, transition);
     ctx.restore();
-    onLayoutRef.current?.(layout);
-  }, [doc, current, fontsReady, fontsVersion, width, height, bg, art, assetId, artId]);
+    // 전환 중에는 끌기 손잡이 위치를 알리지 않는다 (편집기 전체를 매 프레임 다시 그리지 않게)
+    if (!transition) onLayoutRef.current?.(layout);
+  }, [doc, current, transition, fontsReady, fontsVersion, width, height, bg, art, assetId, artId]);
 
   return (
     <canvas

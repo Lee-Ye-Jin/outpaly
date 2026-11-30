@@ -250,3 +250,35 @@ describe('가사 영상', () => {
     expect(texts.some((t) => t.text === '가사')).toBe(false);
   });
 });
+
+describe('가사 전환', () => {
+  const lyricsDoc = (transition: 'slide' | 'fade'): ProjectDoc => {
+    const s = createDefaultSettings('가사', 'lyrics');
+    s.lyricsLayer.transition = transition;
+    s.lyricsLayer.lines = ['첫째', '둘째', '셋째', '넷째'].map((text, i) => ({ time: i * 5, text }));
+    return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
+  };
+  const ys = (d: ProjectDoc, current: number, t: { from: number; progress: number } | null) => {
+    const { ctx, texts } = textRecorder();
+    drawFrame(ctx, d, current, null, undefined, t);
+    return Object.fromEntries(texts.map((x) => [x.text, x.y]));
+  };
+
+  it('slide: 진행률 0 은 전 화면, 1 은 새 화면과 같고 그 사이는 위로 올라가는 중', () => {
+    const d = lyricsDoc('slide');
+    const before = ys(d, 1, null);
+    const after = ys(d, 2, null);
+    expect(ys(d, 2, { from: 1, progress: 0 })['둘째']).toBeCloseTo(before['둘째']!);
+    expect(ys(d, 2, { from: 1, progress: 1 })['셋째']).toBeCloseTo(after['셋째']!);
+    const mid = ys(d, 2, { from: 1, progress: 0.5 });
+    expect(mid['셋째']!).toBeLessThan(before['셋째']!);
+    expect(mid['셋째']!).toBeGreaterThan(after['셋째']!);
+  });
+
+  it('fade: 전·후 화면을 둘 다 그린다', () => {
+    const { ctx, texts } = textRecorder();
+    drawFrame(ctx, lyricsDoc('fade'), 2, null, undefined, { from: 1, progress: 0.5 });
+    // 전: 첫째·둘째·셋째, 후: 둘째·셋째·넷째
+    expect(texts.map((t) => t.text).sort()).toEqual(['넷째', '둘째', '둘째', '셋째', '셋째', '첫째']);
+  });
+});

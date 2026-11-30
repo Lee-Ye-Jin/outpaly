@@ -468,6 +468,7 @@ describe('취소 · 실패 · 장애 복구', () => {
 
 describe('가사 영상', () => {
   /** MP4 의 t 초 화면 */
+  type Frame = Awaited<ReturnType<typeof frameAt>>;
   async function frameAt(storageKey: string, t: number) {
     const png = path.join(os.tmpdir(), `outpaly-lyrics-${process.pid}-${t}.png`);
     await store.withLocalFile(storageKey, (mp4) =>
@@ -575,5 +576,52 @@ describe('가사 영상', () => {
     expect(al[0]).toBeLessThan(60);
     expect(ar[0]).toBeGreaterThan(180);
     expect(ar[2]).toBeLessThan(80);
+  });
+  it('가사 전환(슬라이드): 줄이 바뀐 직후에는 움직이는 중이고, 전환이 끝나면 멈춘다', async () => {
+    const { agent } = await signedInAgent(app);
+    const created = (await agent.post('/api/projects').send({ title: '슬라이드', kind: 'lyrics' }).expect(201)).body.project;
+    const track = (await uploadTrack(agent, makeWav(4), 'audio/wav', '노래.wav')).body.track;
+    await agent.post(`/api/projects/${created.id}/tracks`).send({ trackIds: [track.id] }).expect(201);
+    const s = created.settings;
+    const settings = {
+      ...s,
+      background: { ...s.background, color: '#000000', dim: 0, blur: 0 },
+      titleLayer: { ...s.titleLayer, visible: false },
+      lyricsLayer: {
+        ...s.lyricsLayer,
+        transition: 'slide',
+        transitionDuration: 0.6,
+        contextLines: 1,
+        size: 120,
+        shadow: false,
+        color: '#FFFFFF',
+        highlightColor: '#FFFFFF',
+        box: { x: 0.1, y: 0.5, width: 0.8 },
+        lines: [
+          { time: 0.5, text: '가나다라마' },
+          { time: 2, text: '바사아자차' },
+          { time: 3, text: '카타파하' }
+        ]
+      }
+    };
+    await agent.patch(`/api/projects/${created.id}`).send({ settings }).expect(200);
+    const { body } = await agent.post('/api/renders').send({ projectId: created.id }).expect(201);
+    await worker.runOnce();
+    expect((await agent.get(`/api/renders/${body.render.id}`)).body.render.status).toBe('COMPLETED');
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+    await store.withLocalFile(out.storageKey, async (mp4) => expect(await videoFrameCount(mp4)).toBe(120));
+
+    /** 두 화면의 픽셀 평균 차이 */
+    const diff = (a: { data: Uint8ClampedArray }, b: { data: Uint8ClampedArray }) => {
+      let d = 0;
+      for (let i = 0; i < a.data.length; i += 4) d += Math.abs(a.data[i]! - b.data[i]!);
+      return d / (a.data.length / 4);
+    };
+    const [settled, moving, late, after] = (await Promise.all([1.8, 2.15, 2.7, 2.9].map((t) => frameAt(out.storageKey, t)))) as [Frame, Frame, Frame, Frame];
+    // 줄 바뀐 직후(2.15초)는 전(1.8초)과도 후(2.9초)와도 다르다 → 움직이는 중. 전환이 끝난 뒤(2.7초)는 멈춰 있다
+    expect(diff(moving, settled)).toBeGreaterThan(1);
+    expect(diff(moving, after)).toBeGreaterThan(1);
+    expect(diff(late, after)).toBeLessThan(0.3);
+    expect(diff(settled, after)).toBeGreaterThan(1);
   });
 });

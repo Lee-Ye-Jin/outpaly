@@ -242,6 +242,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                   className="block w-full rounded-[10px] bg-panel-2 shadow-[0_0_0_1px_var(--color-line)]"
                   label={`${state.title} 미리보기`}
                   onLayout={setLayout}
+                  clock={lyricsMode && anySynced && docs.length > 0 ? player : undefined}
                 />
                 <LayoutOverlay layout={layout} settings={state.settings} update={update} />
               </div>

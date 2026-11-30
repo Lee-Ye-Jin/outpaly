@@ -1,7 +1,7 @@
 // 프레임 한 장 그리기. 브라우저 <canvas> 미리보기와 Worker(@napi-rs/canvas) 렌더가 같은 함수를 쓴다.
 // spikes/ffmpeg-render/src/draw-frame.mjs 를 옮긴 것. 좌표는 1920x1080 기준 (1cqw = 19.2px).
 
-import { computeStarts, formatTime } from '@outpaly/editor-core';
+import { computeStarts, easeOutCubic, formatTime, type FrameTransition } from '@outpaly/editor-core';
 import { albumArtAssetId, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
 import { browserFonts, type FontResolver, type FontWeight } from './fonts.ts';
 import type { FontId } from '@outpaly/shared';
@@ -171,6 +171,7 @@ const alignedX = (align: 'left' | 'center' | 'right', anchorOrLeft: number, boxW
  *                 가사 영상이면 지금 띄울 가사 줄 (-1 이면 첫 줄 전)
  * @param images   이미지 (한 장이면 배경으로, 함수면 assets.id 로 찾는다)
  * @param fonts    글꼴 이름 규칙. 브라우저는 기본값, Worker 는 serverFonts
+ * @param transition 가사 영상: 줄이 바뀌는 중이면 전 줄(from)과 진행률 (editor-core frameStateAt / renderPlan)
  * @returns        제목·트랙리스트 등이 그려진 위치
  */
 export function drawFrame<I extends FrameImage>(
@@ -178,7 +179,8 @@ export function drawFrame<I extends FrameImage>(
   doc: ProjectDoc,
   current: number,
   images: FrameImages<I>,
-  fonts: FontResolver = browserFonts
+  fonts: FontResolver = browserFonts,
+  transition: FrameTransition | null = null
 ): FrameLayout {
   const font = (id: FontId, weight: FontWeight, size: number) => {
     const f = fonts(id, weight);
@@ -305,7 +307,8 @@ export function drawFrame<I extends FrameImage>(
     layout.title = { x: left, y, w: blockW, h: (sub ? subY + tl.subtitleSize * 1.25 : y + tl.size * 1.15) - y };
   }
 
-  // 가사 (가사 영상): 지금 줄을 칸의 세로 가운데에, 앞뒤 줄은 작고 흐리게
+  // 가사 (가사 영상): 지금 줄을 칸의 세로 가운데에, 앞뒤 줄은 작고 흐리게.
+  // 전환 중이면 전(from)·후(current) 배치를 계산해 사이를 그린다 (slide: 위치·크기 보간, fade: 서로 겹쳐 흐리게)
   const ly = doc.lyricsLayer;
   if (lyricsMode && ly.visible && ly.lines.length > 0) {
     const boxX = ly.box.x * BASE_W;
@@ -313,46 +316,87 @@ export function drawFrame<I extends FrameImage>(
     const cy = ly.box.y * BASE_H;
     const rowH = (size: number) => size * 1.3 * ly.lineSpacing;
     const gap = ly.size * 0.45 * ly.lineSpacing;
+    type Item = { i: number; on: boolean; size: number; rows: string[]; top: number; alpha: number };
     const block = (i: number, on: boolean) => {
       const size = on ? ly.size : ly.size * 0.8;
       ctx.font = font(ly.font, on ? 700 : 400, size);
       const rows = wrapText(ctx, ly.lines[i]?.text ?? '', boxW);
-      return { on, size, rows, h: rows.length * rowH(size) };
+      return { i, on, size, rows, h: rows.length * rowH(size) };
     };
-    const draw = (b: ReturnType<typeof block>, top: number, alpha: number) => {
+    /** c 번째 줄이 지금 줄일 때의 배치 */
+    const arrange = (c: number) => {
+      const items: Item[] = [];
+      const center = c >= 0 && c < ly.lines.length ? block(c, true) : null;
+      const centerH = center?.h ?? 0;
+      let top = cy - centerH / 2;
+      let bottom = cy + centerH / 2;
+      if (center) items.push({ ...center, top, alpha: 1 });
+      // 뒤 줄은 아래로, 앞 줄은 위로 쌓는다. 빈 줄(간주)은 건너뛴다
+      for (let d = 1; d <= ly.contextLines && c + d < ly.lines.length; d++) {
+        const b = block(c + d, false);
+        if (b.h === 0) continue;
+        bottom += centerH > 0 || bottom > cy ? gap : 0;
+        items.push({ ...b, top: bottom, alpha: d === 1 ? 0.5 : 0.3 });
+        bottom += b.h;
+      }
+      for (let d = 1; d <= ly.contextLines && c - d >= 0; d++) {
+        const b = block(c - d, false);
+        if (b.h === 0) continue;
+        top -= gap + b.h;
+        items.push({ ...b, top, alpha: d === 1 ? 0.5 : 0.3 });
+      }
+      return { items, top, bottom };
+    };
+    const draw = (b: Item) => {
+      if (b.alpha <= 0.001) return;
       ctx.font = font(ly.font, b.on ? 700 : 400, b.size);
       ctx.fillStyle = b.on ? ly.highlightColor : ly.color;
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = Math.min(1, b.alpha);
       b.rows.forEach((row, k) => {
         const w = ctx.measureText(row).width;
         // 줄 높이 안에서 글자를 세로 가운데에
-        ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), top + k * rowH(b.size) + (rowH(b.size) - b.size * 1.15) / 2);
+        ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), b.top + k * rowH(b.size) + (rowH(b.size) - b.size * 1.15) / 2);
       });
       ctx.globalAlpha = 1;
     };
     shadow(ly.shadow, ly.size);
 
-    const center = current >= 0 && current < ly.lines.length ? block(current, true) : null;
-    const centerH = center?.h ?? 0;
-    let top = cy - centerH / 2;
-    let bottom = cy + centerH / 2;
-    if (center) draw(center, top, 1);
-    // 뒤 줄은 아래로, 앞 줄은 위로 쌓는다. 빈 줄(간주)은 건너뛴다
-    for (let d = 1; d <= ly.contextLines && current + d < ly.lines.length; d++) {
-      const b = block(current + d, false);
-      if (b.h === 0) continue;
-      bottom += centerH > 0 || bottom > cy ? gap : 0;
-      draw(b, bottom, d === 1 ? 0.5 : 0.3);
-      bottom += b.h;
-    }
-    for (let d = 1; d <= ly.contextLines && current - d >= 0; d++) {
-      const b = block(current - d, false);
-      if (b.h === 0) continue;
-      top -= gap + b.h;
-      draw(b, top, d === 1 ? 0.5 : 0.3);
+    const to = arrange(current);
+    if (!transition || ly.transition === 'none' || transition.from === current) {
+      to.items.forEach(draw);
+    } else {
+      const p = easeOutCubic(transition.progress);
+      const from = arrange(transition.from);
+      if (ly.transition === 'fade') {
+        from.items.forEach((it) => draw({ ...it, alpha: it.alpha * (1 - p) }));
+        to.items.forEach((it) => draw({ ...it, alpha: it.alpha * p }));
+      } else {
+        const lerp = (a: number, b: number) => a + (b - a) * p;
+        const a = new Map(from.items.map((it) => [it.i, it]));
+        const b = new Map(to.items.map((it) => [it.i, it]));
+        // 양쪽에 다 있는 줄이 움직인 거리 = 새로 들어오거나 나가는 줄도 같이 움직일 거리
+        const ref = [transition.from, current].find((i) => a.has(i) && b.has(i));
+        const shift = ref === undefined ? 0 : b.get(ref)!.top - a.get(ref)!.top;
+        for (const i of new Set([...a.keys(), ...b.keys()])) {
+          const x = a.get(i);
+          const y = b.get(i);
+          if (x && y) {
+            draw({
+              i,
+              on: p < 0.5 ? x.on : y.on,
+              // 지금 줄이었거나 될 줄은 큰 글자 기준으로 줄바꿈한 것을 쓴다 (커지는 동안 칸을 넘지 않게)
+              rows: x.on ? x.rows : y.rows,
+              size: lerp(x.size, y.size),
+              top: lerp(x.top, y.top),
+              alpha: lerp(x.alpha, y.alpha)
+            });
+          } else if (x) draw({ ...x, top: x.top + shift * p, alpha: x.alpha * (1 - p) });
+          else if (y) draw({ ...y, top: y.top - shift * (1 - p), alpha: y.alpha * p });
+        }
+      }
     }
     // 끌기 손잡이: 지금 줄 가운데를 기준으로 위아래 대칭 (최소 한 줄 높이)
-    const half = Math.max(cy - top, bottom - cy, rowH(ly.size) / 2);
+    const half = Math.max(cy - to.top, to.bottom - cy, rowH(ly.size) / 2);
     layout.lyrics = { x: boxX, y: cy - half, w: boxW, h: half * 2 };
   }
 

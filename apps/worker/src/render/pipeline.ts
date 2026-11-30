@@ -1,5 +1,6 @@
 // 렌더 파이프라인 (DB 를 모르는 순수 단계). spikes/ffmpeg-render 에서 검증한 방식:
-//   1. 그림이 바뀌는 구간마다 drawFrame() 으로 PNG 한 장 (플레이리스트: 곡마다, 가사 영상: 가사 줄이 바뀔 때마다)
+//   1. 그림이 바뀌는 구간마다 drawFrame() 으로 PNG 한 장 (플레이리스트: 곡마다, 가사 영상: 가사 줄이 바뀔 때마다,
+//      가사 전환(슬라이드·페이드) 중에는 1/fps 초마다 한 장)
 //      화면은 Canvas 가 그린다, drawtext 안 씀
 //   2. 오디오: 곡별 atrim·volume·무음 → 계산한 길이에 정확히 맞춰 concat → AAC
 //   3. 영상: PNG 를 곡 길이만큼 보여 주는 concat 목록 → x264 stillimage (오디오와 동시에)
@@ -9,7 +10,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
-import { frameSegments, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
+import { renderPlan, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
 import { drawFrame, serverFonts, type FrameContext } from '@outpaly/render-core';
 import type { RenderSnapshot } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
@@ -85,12 +86,12 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const imageOf = (id: string): Image | null => images.get(id) ?? null;
   const canvas = createCanvas(width, height);
   const c2d = canvas.getContext('2d') as unknown as FrameContext<Image>;
-  const segments = frameSegments(doc);
+  const segments = renderPlan(doc, fps);
   const frames: string[] = [];
   for (const [i, seg] of segments.entries()) {
     throwIfCancelled(ctx.signal);
-    drawFrame(c2d, doc, seg.current, imageOf, serverFonts);
-    const file = path.join(ctx.workDir, `frame_${String(i).padStart(4, '0')}.png`);
+    drawFrame(c2d, doc, seg.state.current, imageOf, serverFonts, seg.state.transition);
+    const file = path.join(ctx.workDir, `frame_${String(i).padStart(5, '0')}.png`);
     await fs.writeFile(file, await canvas.encode('png'));
     frames.push(file);
     report('PREPARING', (i + 1) / segments.length);

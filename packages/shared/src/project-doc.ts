@@ -96,6 +96,9 @@ export const LyricLine = z.object({
 });
 export type LyricLine = z.infer<typeof LyricLine>;
 
+export const LyricsTransition = z.enum(['none', 'fade', 'slide']);
+export type LyricsTransition = z.infer<typeof LyricsTransition>;
+
 export const LyricsLayer = z.object({
   visible: z.boolean(),
   lines: z.array(LyricLine).max(MAX_LYRIC_LINES),
@@ -111,7 +114,11 @@ export const LyricsLayer = z.object({
   box: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), width: z.number().min(0.1).max(1) }),
   /** 지금 줄 앞뒤로 흐리게 보여 줄 줄 수 */
   contextLines: z.number().int().min(0).max(3),
-  lineSpacing: z.number().min(0.6).max(2.5)
+  lineSpacing: z.number().min(0.6).max(2.5),
+  /** 줄이 바뀔 때: none = 바로, fade = 흐려졌다 나타남, slide = 위로 밀려 올라감 */
+  transition: LyricsTransition.default('slide'),
+  /** 전환 시간 (초) */
+  transitionDuration: z.number().min(0.1).max(1.5).default(0.4)
 });
 export type LyricsLayer = z.infer<typeof LyricsLayer>;
 
@@ -140,7 +147,9 @@ export function defaultLyricsLayer(): LyricsLayer {
     align: 'left',
     box: { x: 0.5, y: 0.5, width: 0.44 },
     contextLines: 1,
-    lineSpacing: 1
+    lineSpacing: 1,
+    transition: 'slide',
+    transitionDuration: 0.4
   };
 }
 
