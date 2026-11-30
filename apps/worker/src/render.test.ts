@@ -840,3 +840,60 @@ describe('진행 막대·시간', () => {
     expect(Math.abs(green(early, 1500, 1728) - green(late, 1500, 1728))).toBeLessThan(30);
   });
 });
+
+describe('오디오 비주얼라이저', () => {
+  it('소리가 나는 구간에는 막대가 그려지고, 조용한 구간에는 거의 없다 (진행 막대와 함께 써도 된다)', async () => {
+    const { agent } = await signedInAgent(app);
+    const tone = makeWav(3);
+    for (let i = 44; i + 4 <= tone.length; i += 4) {
+      const v = Math.round(Math.sin(((i - 44) / 4) * ((2 * Math.PI * 440) / 44100)) * 16000);
+      tone.writeInt16LE(v, i);
+      tone.writeInt16LE(v, i + 2);
+    }
+    const projectId = (await agent.post('/api/projects').send({ title: '비주얼라이저' })).body.project.id as string;
+    const a = (await uploadTrack(agent, tone, 'audio/wav', '소리.wav')).body.track;
+    const b = (await uploadTrack(agent, makeWav(3), 'audio/wav', '조용.wav')).body.track;
+    await agent.post(`/api/projects/${projectId}/tracks`).send({ trackIds: [a.id, b.id] }).expect(201);
+    const p = (await agent.get(`/api/projects/${projectId}`)).body.project;
+    const settings = {
+      ...p.settings,
+      background: { ...p.settings.background, assetId: null, color: '#000000', dim: 0 },
+      titleLayer: { ...p.settings.titleLayer, visible: false },
+      tracklistLayer: { ...p.settings.tracklistLayer, visible: false },
+      songTransition: { video: 0, audio: 0 },
+      progressLayer: { ...p.settings.progressLayer, visible: true, showTime: false, color: '#0000FF' },
+      visualizerLayer: { visible: true, style: 'bars', box: { x: 0.1, y: 0.1, width: 0.8, height: 0.4 }, color: '#00FF00', opacity: 1 }
+    };
+    await agent.patch(`/api/projects/${projectId}`).send({ settings }).expect(200);
+    const { body } = await agent.post('/api/renders').send({ projectId }).expect(201);
+    await worker.runOnce();
+    const done = (await agent.get(`/api/renders/${body.render.id}`)).body.render;
+    expect(done.status, done.error).toBe('COMPLETED');
+    expect(done.output.duration).toBeCloseTo(6, 1);
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+
+    const greenAt = async (t: number) => {
+      const png = path.join(os.tmpdir(), `outpaly-viz-${process.pid}-${t}.png`);
+      await store.withLocalFile(out.storageKey, (mp4) =>
+        new Promise<void>((resolve, reject) => {
+          const q = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(t), '-i', mp4, '-frames:v', '1', png]);
+          q.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+        })
+      );
+      const img = await loadImage(png);
+      const c = createCanvas(img.width, img.height);
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      await fs.rm(png, { force: true });
+      const d = g.getImageData(0, 0, img.width, img.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 1]! > 150 && d[i]! < 100 && d[i + 2]! < 100) n++;
+      return n;
+    };
+    const loud = await greenAt(1.5);
+    const quiet = await greenAt(4.5);
+    expect(loud).toBeGreaterThan(2000);
+    expect(quiet).toBeLessThan(loud / 10);
+    await store.withLocalFile(out.storageKey, async (mp4) => expect(await videoFrameCount(mp4)).toBe(180));
+  });
+});

@@ -96,6 +96,7 @@ export function DesignPanel({
       {lyrics && <LyricsStyleSection settings={s} update={update} />}
 
       <ProgressSection settings={s} update={update} />
+      <VisualizerSection settings={s} update={update} />
 
       <Section title={lyrics ? '곡 정보' : '제목'}>
         <Toggle label={lyrics ? '화면에 곡 제목·아티스트 표시' : '화면에 제목 표시'} checked={s.titleLayer.visible} onChange={(visible) => title({ visible })} />
@@ -242,6 +243,52 @@ function ProgressSection({ settings: s, update }: { settings: ProjectSettings; u
             진행 막대 위치 처음으로
           </button>
           <p className="text-xs text-text-3">미리보기에서 끌어서 옮길 수 있어요. 재생하면 막대가 차오르는 모습을 볼 수 있어요.</p>
+        </>
+      )}
+    </Section>
+  );
+}
+
+function VisualizerSection({ settings: s, update }: { settings: ProjectSettings; update: Update }) {
+  const v = s.visualizerLayer;
+  const set = (patch: Partial<ProjectSettings['visualizerLayer']>) => update((x) => ({ ...x, visualizerLayer: { ...x.visualizerLayer, ...patch } }));
+  return (
+    <Section title="오디오 비주얼라이저" defaultOpen={v.visible}>
+      <Toggle label="화면에 비주얼라이저 표시" checked={v.visible} onChange={(visible) => set({ visible })} />
+      {v.visible && (
+        <>
+          <Segmented
+            label="모양"
+            value={v.style}
+            options={[
+              { value: 'bars', label: '주파수 막대' },
+              { value: 'wave', label: '파형' }
+            ]}
+            onChange={(style) => set({ style })}
+          />
+          <Range
+            label="너비"
+            value={v.box.width}
+            min={0.05}
+            max={Math.max(0.05, 1 - v.box.x)}
+            step={0.01}
+            format={pct}
+            onChange={(width) => set({ box: { ...v.box, width } })}
+          />
+          <Range
+            label="높이"
+            value={v.box.height}
+            min={0.03}
+            max={Math.max(0.03, 1 - v.box.y)}
+            step={0.01}
+            format={pct}
+            onChange={(height) => set({ box: { ...v.box, height } })}
+          />
+          <ColorInput label="색" value={v.color} onChange={(color) => set({ color })} />
+          <Range label="불투명도" value={v.opacity} min={0.1} max={1} step={0.05} format={pct} onChange={(opacity) => set({ opacity })} />
+          <p className="text-xs leading-relaxed text-text-3">
+            미리보기는 재생하면 움직여요 (멈췄을 때는 위치만 보이게 흐린 예시). MP4 에서는 렌더러가 소리에서 직접 그려서 모양이 조금 다를 수 있어요.
+          </p>
         </>
       )}
     </Section>

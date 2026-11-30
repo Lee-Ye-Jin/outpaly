@@ -12,7 +12,17 @@ import { Section } from './controls.tsx';
 type Update = (recipe: (s: ProjectSettings) => ProjectSettings) => void;
 const messageOf = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : fallback);
 
-export function MyTemplatesSection({ settings, update, previewDoc, current }: { settings: ProjectSettings; update: Update; previewDoc: ProjectDoc; current: number }) {
+export function MyTemplatesSection({
+  settings,
+  update,
+  previewDoc,
+  current
+}: {
+  settings: ProjectSettings;
+  update: Update;
+  previewDoc: ProjectDoc;
+  current: number;
+}) {
   const [templates, setTemplates] = useState<TemplateDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,11 +69,7 @@ export function MyTemplatesSection({ settings, update, previewDoc, current }: { 
 
   return (
     <Section title="내 템플릿" defaultOpen={mine.length > 0}>
-      <button
-        type="button"
-        onClick={() => setSaveOpen(true)}
-        className="min-h-10 rounded-lg border border-line-strong text-sm hover:bg-panel-2"
-      >
+      <button type="button" onClick={() => setSaveOpen(true)} className="min-h-10 rounded-lg border border-line-strong text-sm hover:bg-panel-2">
         지금 디자인을 템플릿으로 저장
       </button>
       {error && (
@@ -72,7 +78,9 @@ export function MyTemplatesSection({ settings, update, previewDoc, current }: { 
         </p>
       )}
       {templates !== null && mine.length === 0 && (
-        <p className="text-xs text-text-3">저장한 템플릿이 없어요. 배경·글꼴·배치·전환 같은 디자인을 저장해 두고 다른 프로젝트에 한 번에 적용할 수 있어요.</p>
+        <p className="text-xs text-text-3">
+          저장한 템플릿이 없어요. 배경·글꼴·배치·전환 같은 디자인을 저장해 두고 다른 프로젝트에 한 번에 적용할 수 있어요.
+        </p>
       )}
       {mine.length > 0 && (
         <ul className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
@@ -143,7 +151,13 @@ function TemplateCard(props: { template: TemplateDto; doc: ProjectDoc; current: 
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-line-strong p-1">
       <button type="button" onClick={props.onApply} title={`'${t.name}' 적용`} className="block">
-        <ProjectCanvas doc={doc} current={props.current} pixelWidth={320} className="block w-full rounded bg-panel-2" label={`${t.name} 템플릿 미리보기`} />
+        <ProjectCanvas
+          doc={doc}
+          current={props.current}
+          pixelWidth={320}
+          className="block w-full rounded bg-panel-2"
+          label={`${t.name} 템플릿 미리보기`}
+        />
       </button>
       <div className="flex items-center gap-1 px-0.5">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">{t.name}</span>

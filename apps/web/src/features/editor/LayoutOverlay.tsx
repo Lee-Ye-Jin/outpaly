@@ -11,10 +11,15 @@ const SNAP = 14; // 기준 좌표에서 이만큼 가까우면 붙는다
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 type Update = (recipe: (s: ProjectSettings) => ProjectSettings) => void;
-type Box = 'title' | 'tracklist' | 'albumArt' | 'lyrics' | 'progress';
-type WidthKind = 'tracklist-width' | 'lyrics-width' | 'progress-width';
+type Box = 'title' | 'tracklist' | 'albumArt' | 'lyrics' | 'progress' | 'visualizer';
+type WidthKind = 'tracklist-width' | 'lyrics-width' | 'progress-width' | 'visualizer-width';
 type Kind = Box | WidthKind;
-const WIDTH_OF: Record<string, WidthKind> = { tracklist: 'tracklist-width', lyrics: 'lyrics-width', progress: 'progress-width' };
+const WIDTH_OF: Record<string, WidthKind> = {
+  tracklist: 'tracklist-width',
+  lyrics: 'lyrics-width',
+  progress: 'progress-width',
+  visualizer: 'visualizer-width'
+};
 const isWidth = (k: Kind): k is WidthKind => k.endsWith('-width');
 /** 너비 손잡이가 바꾸는 칸 */
 const boxOf = (k: Kind): Box => (isWidth(k) ? (k.replace('-width', '') as Box) : k);
@@ -69,6 +74,16 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
       return {
         ...s,
         albumArtLayer: { ...s.albumArtLayer, position: { x: clamp((r.x + r.w / 2) / W, 0, 1), y: clamp((r.y + r.h / 2) / H, 0, 1) } }
+      };
+    }
+    if (kind === 'visualizer') {
+      const x = clamp(r.x / W, 0, 0.95);
+      return {
+        ...s,
+        visualizerLayer: {
+          ...s.visualizerLayer,
+          box: { ...s.visualizerLayer.box, x, y: clamp(r.y / H, 0, 0.97), width: clamp(r.w / W, 0.05, 1 - x) }
+        }
       };
     }
     if (kind === 'progress') {
@@ -225,6 +240,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
       {layout?.albumArt && handle('albumArt', layout.albumArt, '앨범아트')}
       {layout?.lyrics && handle('lyrics', layout.lyrics, '가사')}
       {layout?.progress && handle('progress', layout.progress, '진행 막대')}
+      {layout?.visualizer && handle('visualizer', layout.visualizer, '비주얼라이저')}
     </div>
   );
 }

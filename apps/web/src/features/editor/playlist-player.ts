@@ -39,6 +39,10 @@ export class PlaylistPlayer {
   private rate = 1;
   /** 곡 끝·시작 소리 페이드 (초). MP4 의 afade 와 같은 모양으로 들려준다 */
   private fade = 0;
+  /** 비주얼라이저 미리보기용 (켰을 때, 처음 재생할 때 만든다: 브라우저는 사용자 동작 뒤에만 소리 처리를 허락한다) */
+  private wantAnalyser = false;
+  private audioCtx: AudioContext | null = null;
+  private analyserNode: AnalyserNode | null = null;
 
   constructor(private readonly onChange: (s: PlayerState) => void) {
     this.audio.preload = 'auto';
@@ -83,6 +87,7 @@ export class PlaylistPlayer {
     if (this.tracks.length === 0) return;
     this.error = null;
     this.playing = true;
+    this.ensureAnalyser();
     this.startAt(from);
     this.timer ??= setInterval(() => this.tick(), TICK_MS);
     this.emit();
@@ -105,6 +110,36 @@ export class PlaylistPlayer {
       this.index = this.indexAt(clamped);
     }
     this.emit();
+  }
+
+  enableAnalyser(on: boolean) {
+    this.wantAnalyser = on;
+    if (on && this.playing) this.ensureAnalyser();
+  }
+
+  getAnalyser(): AnalyserNode | null {
+    return this.analyserNode;
+  }
+
+  private ensureAnalyser() {
+    if (!this.wantAnalyser) return;
+    try {
+      if (!this.analyserNode) {
+        // 한 번 연결하면 소리가 이 경로로만 나가므로 끄지 않고 계속 쓴다
+        const ctx = new AudioContext();
+        const src = ctx.createMediaElementSource(this.audio);
+        const an = ctx.createAnalyser();
+        an.fftSize = 2048;
+        an.smoothingTimeConstant = 0.6;
+        src.connect(an);
+        an.connect(ctx.destination);
+        this.audioCtx = ctx;
+        this.analyserNode = an;
+      }
+      void this.audioCtx?.resume();
+    } catch {
+      // 지원하지 않는 브라우저: 비주얼라이저 미리보기만 안 나온다
+    }
   }
 
   setFade(seconds: number) {
@@ -141,6 +176,7 @@ export class PlaylistPlayer {
 
   destroy() {
     this.pause();
+    void this.audioCtx?.close();
     this.audio.removeAttribute('src');
     this.audio.load();
   }

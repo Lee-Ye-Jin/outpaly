@@ -4,7 +4,7 @@ import { tracksApi } from '../../services/tracks-api.ts';
 import { PlaylistPlayer, type PlayerState, type PlayerTrack } from './playlist-player.ts';
 
 /** @param fade 곡 끝·시작 소리 페이드 (초) */
-export function usePlaylistPlayer(tracks: ProjectTrackDto[], fade = 0) {
+export function usePlaylistPlayer(tracks: ProjectTrackDto[], fade = 0, analyser = false) {
   const [state, setState] = useState<PlayerState>({ playing: false, time: 0, index: -1, error: null });
   const ref = useRef<PlaylistPlayer | null>(null);
 
@@ -39,6 +39,10 @@ export function usePlaylistPlayer(tracks: ProjectTrackDto[], fade = 0) {
     ref.current?.setFade(fade);
   }, [fade]);
 
+  useEffect(() => {
+    ref.current?.enableAnalyser(analyser);
+  }, [analyser]);
+
   return {
     ...state,
     toggle: () => ref.current?.toggle(),
@@ -46,6 +50,7 @@ export function usePlaylistPlayer(tracks: ProjectTrackDto[], fade = 0) {
     playFrom: (t: number) => ref.current?.play(t),
     pause: () => ref.current?.pause(),
     now: () => ref.current?.now() ?? state.time,
-    setRate: (r: number) => ref.current?.setRate(r)
+    setRate: (r: number) => ref.current?.setRate(r),
+    analyser: () => ref.current?.getAnalyser() ?? null
   };
 }

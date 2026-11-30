@@ -18,6 +18,7 @@ import { editorReducer, initEditor, saveStatus, titleError, type EditorAction, t
 import { LibraryDialog } from './LibraryDialog.tsx';
 import { LyricsPanel } from './LyricsPanel.tsx';
 import { LayoutOverlay } from './LayoutOverlay.tsx';
+import { VisualizerOverlay } from './VisualizerOverlay.tsx';
 import { useActualSizePref, useDevicePixelRatio, usePreviewZoom } from './usePreviewScale.ts';
 import type { FrameLayout } from '@outpaly/render-core';
 import { PlaylistPanel } from './PlaylistPanel.tsx';
@@ -107,7 +108,7 @@ function Editor({ project }: { project: ProjectDetail }) {
   const { add } = pts;
   const room = maxTracks - pts.tracks.length;
   const uploads = useUploads(useCallback((uploaded) => add(uploaded.slice(0, Math.max(0, room)).map((t) => t.id)), [add, room]));
-  const player = usePlaylistPlayer(pts.tracks, lyricsMode ? 0 : state.settings.songTransition.audio);
+  const player = usePlaylistPlayer(pts.tracks, lyricsMode ? 0 : state.settings.songTransition.audio, state.settings.visualizerLayer.visible);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'design' | 'track'>('design');
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -247,6 +248,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                   // 가사 영상: 늘 재생 시각 기준. 플레이리스트: 재생 중에만 (곡 사이 화면 페이드)
                   clock={lyricsMode ? (anySynced && docs.length > 0 ? player : undefined) : player.playing && !usingPlaceholder ? player : undefined}
                 />
+                <VisualizerOverlay layer={state.settings.visualizerLayer} playing={player.playing} analyser={player.analyser} />
                 <LayoutOverlay layout={layout} settings={state.settings} update={update} />
               </div>
             </div>

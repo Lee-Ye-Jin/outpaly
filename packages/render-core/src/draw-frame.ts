@@ -102,6 +102,8 @@ export interface FrameLayout {
   progress: Rect | null;
   /** 막대만 (렌더러가 FFmpeg 로 차오르는 막대를 그릴 자리) */
   progressBar: Rect | null;
+  /** 오디오 비주얼라이저 칸 (drawFrame 은 그리지 않는다: MP4 는 FFmpeg, 미리보기는 Web Audio) */
+  visualizer: Rect | null;
   /** 지난 시간 글자 자리: 왼쪽 x, 글자 기준선 y, 크기. 렌더러가 FFmpeg drawtext 로 같은 자리에 그린다 */
   elapsed: { x: number; baseline: number; size: number } | null;
 }
@@ -213,7 +215,7 @@ export function drawFrame<I extends FrameImage>(
     return id === bg.assetId ? images : null; // 한 장만 받았으면 배경 이미지
   };
   const bgImage = lookup(bg.assetId);
-  const layout: FrameLayout = { title: null, tracklist: null, albumArt: null, lyrics: null, progress: null, progressBar: null, elapsed: null };
+  const layout: FrameLayout = { title: null, tracklist: null, albumArt: null, lyrics: null, progress: null, progressBar: null, elapsed: null, visualizer: null };
 
   ctx.save();
   ctx.scale(k, k);
@@ -465,6 +467,9 @@ export function drawFrame<I extends FrameImage>(
     });
     layout.tracklist = { x: box.x, y: box.y, w: box.width, h: box.rows * box.lineH };
   }
+
+  const vz = doc.visualizerLayer;
+  if (vz?.visible) layout.visualizer = { x: vz.box.x * W, y: vz.box.y * H, w: Math.min(vz.box.width * W, W - vz.box.x * W), h: Math.min(vz.box.height * H, H - vz.box.y * H) };
 
   // 진행 막대와 시간
   const pl = doc.progressLayer;

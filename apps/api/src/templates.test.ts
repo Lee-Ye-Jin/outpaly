@@ -21,7 +21,10 @@ describe('디자인 템플릿', () => {
     expect(a.body.template.settings.lyricsLayer.lines).toEqual([]);
     expect(a.body.template.settings.titleLayer.text).toBe('');
     expect(a.body.template.settings.background.color).toBe('#ABCDEF');
-    await agent.post('/api/templates').send({ name: '둘째', settings: createDefaultSettings('x') }).expect(201);
+    await agent
+      .post('/api/templates')
+      .send({ name: '둘째', settings: createDefaultSettings('x') })
+      .expect(201);
 
     const list = (await agent.get('/api/templates')).body.templates;
     expect(list.map((t: { name: string }) => t.name)).toEqual(['둘째', '밤 분위기']);

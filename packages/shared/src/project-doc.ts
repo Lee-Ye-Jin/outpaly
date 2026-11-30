@@ -126,6 +126,27 @@ export function defaultProgressLayer(): ProgressLayer {
   };
 }
 
+/** 오디오 비주얼라이저. MP4 는 FFmpeg(showfreqs/showwaves)가, 미리보기는 브라우저 Web Audio 가 그린다 (모양이 비슷하게) */
+export const VisualizerLayer = z.object({
+  visible: z.boolean(),
+  /** bars = 주파수 막대, wave = 파형 */
+  style: z.enum(['bars', 'wave']),
+  /** 칸 (왼쪽 위 x·y, 너비·높이 모두 화면 비율) */
+  box: z.object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    width: z.number().min(0.05).max(1),
+    height: z.number().min(0.03).max(1)
+  }),
+  color: hexColor,
+  opacity: z.number().min(0.1).max(1)
+});
+export type VisualizerLayer = z.infer<typeof VisualizerLayer>;
+
+export function defaultVisualizerLayer(): VisualizerLayer {
+  return { visible: false, style: 'bars', box: { x: 0.05, y: 0.7, width: 0.9, height: 0.16 }, color: '#FFFFFF', opacity: 0.8 };
+}
+
 export const SongTransition = z.object({ video: z.number().min(0).max(2), audio: z.number().min(0).max(5) });
 export type SongTransition = z.infer<typeof SongTransition>;
 
@@ -227,6 +248,7 @@ export const ProjectSettings = z.object({
   /** 플레이리스트 곡 사이: video = 화면 크로스페이드(초), audio = 곡 끝 페이드아웃·시작 페이드인(초). 예전 프로젝트는 둘 다 0 */
   songTransition: SongTransition.default({ video: 0, audio: 0 }),
   progressLayer: ProgressLayer.default(defaultProgressLayer),
+  visualizerLayer: VisualizerLayer.default(defaultVisualizerLayer),
   /** 가사 영상에서만 그린다 */
   lyricsLayer: LyricsLayer.default(defaultLyricsLayer),
   albumArtLayer: AlbumArtLayer.default(defaultAlbumArtLayer)
@@ -337,6 +359,7 @@ function createPlaylistSettings(title: string): ProjectSettings {
     },
     songTransition: { video: 0.5, audio: 0 },
     progressLayer: defaultProgressLayer(),
+    visualizerLayer: defaultVisualizerLayer(),
     lyricsLayer: defaultLyricsLayer(),
     albumArtLayer: defaultAlbumArtLayer()
   };

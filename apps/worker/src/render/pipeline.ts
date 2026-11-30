@@ -150,11 +150,14 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   );
 
   const videoPath = path.join(ctx.workDir, 'video.mp4');
-  const video = runFfmpeg(
+  // 비주얼라이저는 완성된 오디오를 입력으로 쓰므로 오디오가 끝난 뒤 영상을 만든다 (없으면 둘을 동시에)
+  const withViz = !!doc.visualizerLayer?.visible && !!frameLayout?.visualizer;
+  const startVideo = () => runFfmpeg(
     [
       '-f', 'concat', '-safe', '0', '-i', framesList,
-      // 마지막 화면 늘리기(tpad) + 진행 막대: videoFilter 참고
-      ...videoFilter(doc, frameLayout, { width, height, fps, total }),
+      ...(withViz ? ['-i', audioPath] : []),
+      // 마지막 화면 늘리기(tpad) + 진행 막대 + 비주얼라이저: videoFilter 참고
+      ...videoFilter(doc, frameLayout, { width, height, fps, total }, withViz),
       '-r', String(fps), '-fps_mode', 'cfr',
       '-c:v', 'libx264', '-tune', 'stillimage', '-preset', 'veryfast', '-crf', '20',
       '-g', String(fps * 10),
@@ -172,6 +175,7 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
       }
     }
   );
+  const video = withViz ? audio.then(startVideo) : startVideo();
 
   const stopOther = (e: unknown) => {
     inner.abort();
@@ -214,50 +218,87 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
 const filterPath = (p: string) => path.resolve(p).replace(/\\/g, '/').replace(/:/g, '\\:');
 
 /**
- * 영상 필터. 마지막 그림을 영상 끝까지 늘리고(tpad), 진행 막대를 켰으면
- * 차오르는 막대(막대 칸만 잘라 색 띠를 시간에 맞춰 밀어 넣음)와 지난 시간(drawtext)을 그린다.
- * 막대 바탕과 전체 시간은 drawFrame 이 PNG 에 이미 그렸다.
+ * 영상 필터.
+ * - 기본: 마지막 그림을 영상 끝까지 늘린다 (tpad)
+ * - 진행 막대: 차오르는 막대(막대 칸만 잘라 색 띠를 시간에 맞춰 밀어 넣음)와 지난 시간(drawtext).
+ *   막대 바탕과 전체 시간은 drawFrame 이 PNG 에 이미 그렸다
+ * - 비주얼라이저: 입력 1(완성된 오디오)에서 showfreqs(막대) / showwaves(파형)를 만들어 겹친다
  */
-function videoFilter(doc: ProjectDoc, layout: FrameLayout | null, o: { width: number; height: number; fps: number; total: number }): string[] {
+function videoFilter(
+  doc: ProjectDoc,
+  layout: FrameLayout | null,
+  o: { width: number; height: number; fps: number; total: number },
+  audioInput: boolean
+): string[] {
   // 마지막 곡 화면을 영상 끝까지 채운다: concat 은 마지막 그림의 duration 을 영상 길이로 채우지 않아서
   // 영상 트랙이 마지막 곡 시작에서 끝나 버렸다 (6초 영상에 3초 분량 — 2026-11-29 테스트가 잡아낸 버그).
   // tpad 는 요청받을 때마다 한 장씩 복제하므로 메모리가 일정하다 (10분 마지막 곡: 최대 34MB). 길이는 -t 로 자른다.
   const pad = 'tpad=stop_mode=clone:stop=-1';
   const pl = doc.progressLayer;
-  const bar = layout?.progressBar;
-  if (!pl?.visible || !bar || o.total <= 0) return ['-vf', `${pad},format=yuv420p`];
+  const bar = pl?.visible && o.total > 0 ? layout?.progressBar : null;
+  const viz = audioInput && doc.visualizerLayer?.visible ? layout?.visualizer : null;
+  if (!bar && !viz) return ['-vf', `${pad},format=yuv420p`];
 
   const k = o.width / baseFrame(doc.output).width;
-  const bx = Math.min(o.width - 2, Math.max(0, Math.round(bar.x * k)));
-  const by = Math.min(o.height - 1, Math.max(0, Math.round(bar.y * k)));
-  const bw = Math.max(2, Math.min(o.width - bx, Math.round(bar.w * k)));
-  const bh = Math.max(1, Math.min(o.height - by, Math.round(bar.h * k)));
   const hex = (c: string) => `0x${c.slice(1)}`;
+  /** 기준 화면 좌표의 사각형 → 출력 픽셀 (화면 안으로, 크기는 짝수 아니어도 됨) */
+  const px = (r: { x: number; y: number; w: number; h: number }) => {
+    const x = Math.min(o.width - 2, Math.max(0, Math.round(r.x * k)));
+    const y = Math.min(o.height - 2, Math.max(0, Math.round(r.y * k)));
+    return { x, y, w: Math.max(2, Math.min(o.width - x, Math.round(r.w * k))), h: Math.max(1, Math.min(o.height - y, Math.round(r.h * k))) };
+  };
+
   const chain = [
     // 입력(concat)은 그림이 바뀔 때만 프레임이 있어 필터의 t 가 그 사이에 멈춘다. 그래서 30fps 단색 바탕을 주 입력으로 두고
     // 그림을 겹친다 (overlay 는 마지막 그림만 들고 있어 메모리가 일정하다. fps 필터는 긴 정지 화면에서 메모리가 터진다)
     `color=c=black:s=${o.width}x${o.height}:r=${o.fps}[cv]`,
-    `[cv][0:v]overlay=format=rgb:eof_action=repeat,split[base][r]`,
-    `[r]crop=${bw}:${bh}:${bx}:${by}[reg]`,
-    `color=c=${hex(pl.color)}:s=${bw}x${bh}:r=${o.fps}[fill]`,
-    // 막대 칸 크기의 색 띠를 왼쪽 밖에서 시간에 비례해 밀어 넣는다 = 차오르는 막대
-    `[reg][fill]overlay=x='-w+W*t/${o.total}':shortest=1[regf]`
+    `[cv][0:v]overlay=format=rgb:eof_action=repeat[v0]`
   ];
-  let last = `[base][regf]overlay=${bx}:${by}`;
-  const e = layout?.elapsed;
-  if (pl.showTime && e) {
-    const file = filterPath(fontFile(pl.font, actualWeight(pl.font, 400)));
-    const size = Math.round(e.size * k);
-    const sh = pl.shadow ? `:shadowcolor=black@0.6:shadowx=0:shadowy=${Math.max(1, Math.round(size * 0.04))}` : '';
-    const two = '\\:d\\:2';
-    const ms = `%{eif\\:floor(t/60)\\:d}\\:%{eif\\:mod(floor(t)\\,60)${two}}`;
-    const hms = `%{eif\\:floor(t/3600)\\:d}\\:%{eif\\:mod(floor(t/60)\\,60)${two}}\\:%{eif\\:mod(floor(t)\\,60)${two}}`;
-    // 지난 시간: drawFrame 의 formatTime 과 같은 모양 (1시간 전 m:ss, 이후 h:mm:ss). 글자 기준선을 drawFrame 과 맞춘다
-    const dt = (text: string, enable: string) =>
-      `drawtext=fontfile='${file}':fontsize=${size}:fontcolor=${hex(pl.timeColor)}:x=${Math.round(e.x * k)}:y=${Math.round(e.baseline * k)}-ascent${sh}:text='${text}':enable='${enable}'`;
-    last += `,${dt(ms, 'lt(t\\,3600)')}`;
-    if (o.total >= 3600) last += `,${dt(hms, 'gte(t\\,3600)')}`;
+  let cur = 'v0';
+
+  if (viz) {
+    const v = doc.visualizerLayer;
+    const r = px(viz);
+    const draw =
+      v.style === 'wave'
+        ? `showwaves=s=${r.w}x${r.h}:mode=cline:rate=${o.fps}:colors=${hex(v.color)}`
+        : `showfreqs=s=${r.w}x${r.h}:mode=bar:ascale=log:fscale=log:win_size=2048:colors=${hex(v.color)}`;
+    chain.push(
+      // 스테레오면 두 번째 채널이 기본색(흰색)으로 겹쳐 그려진다 → 모노로 합쳐서 한 색으로
+      `[1:a]aformat=channel_layouts=mono,${draw},format=rgba,colorchannelmixer=aa=${v.opacity}[viz]`,
+      `[${cur}][viz]overlay=${r.x}:${r.y}:eof_action=repeat[v1]`
+    );
+    cur = 'v1';
   }
-  chain.push(`${last},format=yuv420p[vout]`);
+
+  if (bar) {
+    const b = px(bar);
+    chain.push(
+      `[${cur}]split[base][r]`,
+      `[r]crop=${b.w}:${b.h}:${b.x}:${b.y}[reg]`,
+      `color=c=${hex(pl.color)}:s=${b.w}x${b.h}:r=${o.fps}[fill]`,
+      // 막대 칸 크기의 색 띠를 왼쪽 밖에서 시간에 비례해 밀어 넣는다 = 차오르는 막대
+      `[reg][fill]overlay=x='-w+W*t/${o.total}':shortest=1[regf]`
+    );
+    let last = `[base][regf]overlay=${b.x}:${b.y}`;
+    const e = layout?.elapsed;
+    if (pl.showTime && e) {
+      const file = filterPath(fontFile(pl.font, actualWeight(pl.font, 400)));
+      const size = Math.round(e.size * k);
+      const sh = pl.shadow ? `:shadowcolor=black@0.6:shadowx=0:shadowy=${Math.max(1, Math.round(size * 0.04))}` : '';
+      const two = '\\:d\\:2';
+      const ms = `%{eif\\:floor(t/60)\\:d}\\:%{eif\\:mod(floor(t)\\,60)${two}}`;
+      const hms = `%{eif\\:floor(t/3600)\\:d}\\:%{eif\\:mod(floor(t/60)\\,60)${two}}\\:%{eif\\:mod(floor(t)\\,60)${two}}`;
+      // 지난 시간: drawFrame 의 formatTime 과 같은 모양 (1시간 전 m:ss, 이후 h:mm:ss). 글자 기준선을 drawFrame 과 맞춘다
+      const dt = (text: string, enable: string) =>
+        `drawtext=fontfile='${file}':fontsize=${size}:fontcolor=${hex(pl.timeColor)}:x=${Math.round(e.x * k)}:y=${Math.round(e.baseline * k)}-ascent${sh}:text='${text}':enable='${enable}'`;
+      last += `,${dt(ms, 'lt(t\\,3600)')}`;
+      if (o.total >= 3600) last += `,${dt(hms, 'gte(t\\,3600)')}`;
+    }
+    chain.push(`${last}[v2]`);
+    cur = 'v2';
+  }
+
+  chain.push(`[${cur}]format=yuv420p[vout]`);
   return ['-filter_complex', chain.join(';'), '-map', '[vout]'];
 }
