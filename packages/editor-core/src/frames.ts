@@ -16,11 +16,12 @@ export interface FrameState {
   transition: FrameTransition | null;
 }
 
-type Doc = Pick<ProjectDoc, 'kind' | 'tracks' | 'lyricsLayer'>;
+type Doc = Pick<ProjectDoc, 'kind' | 'tracks' | 'lyricsLayer'> & { songTransition?: ProjectDoc['songTransition'] };
 
-/** 전환을 쓰는가와 그 길이 (초). 0 이면 전환 없음 */
+/** 전환을 쓰는가와 그 길이 (초). 0 이면 전환 없음. 가사 영상: 가사 줄 전환, 플레이리스트: 곡 사이 화면 페이드 */
 export function transitionSeconds(doc: Doc): number {
-  if (doc.kind !== 'lyrics' || !doc.lyricsLayer.visible) return 0;
+  if (doc.kind !== 'lyrics') return doc.songTransition?.video ?? 0;
+  if (!doc.lyricsLayer.visible) return 0;
   const ly = doc.lyricsLayer;
   return ly.transition === 'none' ? 0 : ly.transitionDuration;
 }

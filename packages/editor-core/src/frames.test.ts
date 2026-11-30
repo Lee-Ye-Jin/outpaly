@@ -71,3 +71,18 @@ describe('frameStateAt', () => {
     expect(frameStateAt(doc('none', [2, 5]), 2.2)).toEqual({ current: 0, transition: null });
   });
 });
+
+describe('플레이리스트 곡 사이 화면 페이드', () => {
+  it('곡이 바뀐 뒤 video 초 동안 전 곡 화면에서 넘어온다', () => {
+    const s = createDefaultSettings('플리');
+    s.songTransition = { video: 0.5, audio: 0 };
+    const track = (id: string, d: number) => ({ id, trackId: id, displayTitle: id, displayArtist: '', sourceDuration: d, trimStart: 0, trimEnd: null, gain: 0, gapAfter: 0, background: null });
+    const d: ProjectDoc = { ...s, title: '플리', tracks: [track('a', 3), track('b', 4)] };
+    expect(frameStateAt(d, 3.25)).toEqual({ current: 1, transition: { from: 0, progress: 0.5 } });
+    const plan = renderPlan(d, 30);
+    expect(sum(plan)).toBe(7);
+    expect(plan.filter((f) => f.state.transition).length).toBe(14); // 15프레임 중 마지막은 정지 화면
+    d.songTransition = { video: 0, audio: 0 };
+    expect(renderPlan(d, 30).length).toBe(2);
+  });
+});

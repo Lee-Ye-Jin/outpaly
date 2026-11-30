@@ -76,6 +76,9 @@ export const TracklistLayer = z.object({
   align: TextAlign.default('left')
 });
 
+export const SongTransition = z.object({ video: z.number().min(0).max(2), audio: z.number().min(0).max(5) });
+export type SongTransition = z.infer<typeof SongTransition>;
+
 /** playlist: 여러 곡 + 트랙리스트, lyrics: 한 곡 + 가사 (만든 뒤에는 바꿀 수 없다) */
 export const ProjectKind = z.enum(['playlist', 'lyrics']);
 export type ProjectKind = z.infer<typeof ProjectKind>;
@@ -166,6 +169,8 @@ export const ProjectSettings = z.object({
   background: BackgroundSettings,
   titleLayer: TitleLayer,
   tracklistLayer: TracklistLayer,
+  /** 플레이리스트 곡 사이: video = 화면 크로스페이드(초), audio = 곡 끝 페이드아웃·시작 페이드인(초). 예전 프로젝트는 둘 다 0 */
+  songTransition: SongTransition.default({ video: 0, audio: 0 }),
   /** 가사 영상에서만 그린다 */
   lyricsLayer: LyricsLayer.default(defaultLyricsLayer),
   albumArtLayer: AlbumArtLayer.default(defaultAlbumArtLayer)
@@ -274,6 +279,7 @@ function createPlaylistSettings(title: string): ProjectSettings {
       lineSpacing: 1,
       align: 'left'
     },
+    songTransition: { video: 0.5, audio: 0 },
     lyricsLayer: defaultLyricsLayer(),
     albumArtLayer: defaultAlbumArtLayer()
   };

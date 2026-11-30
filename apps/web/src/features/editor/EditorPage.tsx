@@ -107,7 +107,7 @@ function Editor({ project }: { project: ProjectDetail }) {
   const { add } = pts;
   const room = maxTracks - pts.tracks.length;
   const uploads = useUploads(useCallback((uploaded) => add(uploaded.slice(0, Math.max(0, room)).map((t) => t.id)), [add, room]));
-  const player = usePlaylistPlayer(pts.tracks);
+  const player = usePlaylistPlayer(pts.tracks, lyricsMode ? 0 : state.settings.songTransition.audio);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'design' | 'track'>('design');
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -242,7 +242,8 @@ function Editor({ project }: { project: ProjectDetail }) {
                   className="block w-full rounded-[10px] bg-panel-2 shadow-[0_0_0_1px_var(--color-line)]"
                   label={`${state.title} 미리보기`}
                   onLayout={setLayout}
-                  clock={lyricsMode && anySynced && docs.length > 0 ? player : undefined}
+                  // 가사 영상: 늘 재생 시각 기준. 플레이리스트: 재생 중에만 (곡 사이 화면 페이드)
+                  clock={lyricsMode ? (anySynced && docs.length > 0 ? player : undefined) : player.playing && !usingPlaceholder ? player : undefined}
                 />
                 <LayoutOverlay layout={layout} settings={state.settings} update={update} />
               </div>

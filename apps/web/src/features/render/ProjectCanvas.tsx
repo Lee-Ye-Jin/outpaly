@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { albumArtAssetId, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
-import { drawFrame, type FrameLayout } from '@outpaly/render-core';
-import { frameStateAt, type FrameState } from '@outpaly/editor-core';
+import { drawFrameState, type FrameContext, type FrameLayout } from '@outpaly/render-core';
+import { frameStateAt, transitionSeconds, type FrameState } from '@outpaly/editor-core';
 import { assetsApi } from '../../services/assets-api.ts';
 import { useFonts } from './useFontsReady.ts';
 import { useImage } from './useImage.ts';
@@ -33,7 +33,9 @@ export function ProjectCanvas({ doc, current: currentProp = -1, pixelWidth, clas
   const [anim, setAnim] = useState<FrameState | null>(null);
   const clockRef = useRef(clock);
   clockRef.current = clock;
-  const animated = !!clock && doc.kind === 'lyrics';
+  // 가사 영상은 늘 시각 기준, 플레이리스트는 곡 사이 화면 페이드가 있을 때만
+  const animated = !!clock && (doc.kind === 'lyrics' || transitionSeconds(doc) > 0);
+  const scratchRef = useRef<HTMLCanvasElement | null>(null);
   const playing = !!clock?.playing;
   const pausedTime = playing ? null : (clock?.time ?? null);
   useEffect(() => {
@@ -85,7 +87,21 @@ export function ProjectCanvas({ doc, current: currentProp = -1, pixelWidth, clas
     ctx.scale(width / doc.output.width, width / doc.output.width);
     const images = (id: string) =>
       id === assetId && bg.status === 'ready' ? bg.image : id === artId && art.status === 'ready' ? art.image : null;
-    const layout = drawFrame<HTMLImageElement>(ctx, doc, current, images, undefined, transition);
+    // 곡 사이 크로스페이드: 전 곡 화면을 그릴 보조 캔버스 (본 캔버스와 같은 크기·같은 축소)
+    let scratch: { ctx: FrameContext<HTMLImageElement>; image: HTMLImageElement } | undefined;
+    if (transition && doc.kind !== 'lyrics') {
+      const sc = (scratchRef.current ??= document.createElement('canvas'));
+      if (sc.width !== width || sc.height !== height) {
+        sc.width = width;
+        sc.height = height;
+      }
+      const sctx = sc.getContext('2d');
+      if (sctx) {
+        sctx.setTransform(width / doc.output.width, 0, 0, width / doc.output.width, 0, 0);
+        scratch = { ctx: sctx as unknown as FrameContext<HTMLImageElement>, image: sc as unknown as HTMLImageElement };
+      }
+    }
+    const layout = drawFrameState<HTMLImageElement>(ctx, doc, { current, transition }, images, undefined, scratch);
     ctx.restore();
     // 전환 중에는 끌기 손잡이 위치를 알리지 않는다 (편집기 전체를 매 프레임 다시 그리지 않게)
     if (!transition) onLayoutRef.current?.(layout);

@@ -625,3 +625,97 @@ describe('가사 영상', () => {
     expect(diff(settled, after)).toBeGreaterThan(1);
   });
 });
+
+describe('곡 사이 페이드', () => {
+  /** 일정한 크기의 사인파 WAV */
+  function toneWav(seconds: number): Buffer {
+    const b = makeWav(seconds);
+    for (let i = 44; i + 4 <= b.length; i += 4) {
+      const v = Math.round(Math.sin(((i - 44) / 4) * ((2 * Math.PI * 440) / 44100)) * 12000);
+      b.writeInt16LE(v, i);
+      b.writeInt16LE(v, i + 2);
+    }
+    return b;
+  }
+
+  /** MP4 의 오디오를 [from, to) 초 구간 RMS 로 */
+  function audioRms(file: string, from: number, to: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const p = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-ss', String(from), '-t', String(to - from), '-i', file, '-ac', '1', '-f', 's16le', '-']);
+      const chunks: Buffer[] = [];
+      p.stdout.on('data', (d: Buffer) => chunks.push(d));
+      p.on('close', (code) => {
+        if (code !== 0) return reject(new Error(`ffmpeg ${code}`));
+        const pcm = Buffer.concat(chunks);
+        let sum = 0;
+        for (let i = 0; i + 2 <= pcm.length; i += 2) sum += pcm.readInt16LE(i) ** 2;
+        resolve(Math.sqrt(sum / (pcm.length / 2)));
+      });
+    });
+  }
+
+  it('화면은 전 곡에서 다음 곡으로 크로스페이드, 소리는 곡 끝·시작에서 줄었다 커진다 (길이·타임스탬프는 그대로)', async () => {
+    const { agent } = await signedInAgent(app);
+    const projectId = (await agent.post('/api/projects').send({ title: '페이드' })).body.project.id as string;
+    const a = (await uploadTrack(agent, toneWav(3), 'audio/wav', '첫 곡.wav')).body.track;
+    const b = (await uploadTrack(agent, toneWav(3), 'audio/wav', '둘째 곡.wav')).body.track;
+    const pts = (await agent.post(`/api/projects/${projectId}/tracks`).send({ trackIds: [a.id, b.id] })).body.tracks;
+    const p = (await agent.get(`/api/projects/${projectId}`)).body.project;
+    const settings = {
+      ...p.settings,
+      background: { ...p.settings.background, assetId: null, color: '#FF0000', dim: 0 },
+      titleLayer: { ...p.settings.titleLayer, visible: false },
+      tracklistLayer: { ...p.settings.tracklistLayer, visible: false },
+      songTransition: { video: 1, audio: 1 }
+    };
+    await agent.patch(`/api/projects/${projectId}`).send({ settings }).expect(200);
+    await agent
+      .patch(`/api/projects/${projectId}/tracks/${pts[1].id}`)
+      .send({ background: { ...settings.background, color: '#0000FF' } })
+      .expect(200);
+
+    const { body } = await agent.post('/api/renders').send({ projectId }).expect(201);
+    await worker.runOnce();
+    const done = (await agent.get(`/api/renders/${body.render.id}`)).body.render;
+    expect(done.status).toBe('COMPLETED');
+    expect(done.output.duration).toBeCloseTo(6, 1);
+    expect(done.output.timestamps).toBe('0:00 첫 곡\n0:03 둘째 곡');
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+
+    const color = async (t: number) => {
+      const png = path.join(os.tmpdir(), `outpaly-fade-${process.pid}-${t}.png`);
+      await store.withLocalFile(out.storageKey, (mp4) =>
+        new Promise<void>((resolve, reject) => {
+          const q = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(t), '-i', mp4, '-frames:v', '1', png]);
+          q.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+        })
+      );
+      const img = await loadImage(png);
+      const c = createCanvas(img.width, img.height);
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      await fs.rm(png, { force: true });
+      return [...g.getImageData(960, 540, 1, 1).data.slice(0, 3)] as [number, number, number];
+    };
+    const [r1, , b1] = await color(2);
+    const [rm, , bm] = await color(3.5);
+    const [r2, , b2] = await color(4.5);
+    expect(r1).toBeGreaterThan(200);
+    expect(b1).toBeLessThan(50);
+    // 곡이 바뀌고 0.5초 뒤 (1초 페이드의 중간): 빨강과 파랑이 섞여 있다
+    expect(rm).toBeGreaterThan(60);
+    expect(bm).toBeGreaterThan(60);
+    expect(b2).toBeGreaterThan(200);
+    expect(r2).toBeLessThan(50);
+
+    await store.withLocalFile(out.storageKey, async (mp4) => {
+      const middle = await audioRms(mp4, 1, 1.5);
+      const end = await audioRms(mp4, 2.85, 3.0); // 첫 곡 끝 0.15초: 거의 다 줄었다
+      const start = await audioRms(mp4, 3.0, 3.15); // 둘째 곡 시작 0.15초
+      expect(middle).toBeGreaterThan(5000);
+      expect(end).toBeLessThan(middle * 0.4);
+      expect(start).toBeLessThan(middle * 0.4);
+      expect(await videoFrameCount(mp4)).toBe(180);
+    });
+  });
+});

@@ -3,7 +3,8 @@ import type { ProjectTrackDto } from '@outpaly/shared';
 import { tracksApi } from '../../services/tracks-api.ts';
 import { PlaylistPlayer, type PlayerState, type PlayerTrack } from './playlist-player.ts';
 
-export function usePlaylistPlayer(tracks: ProjectTrackDto[]) {
+/** @param fade 곡 끝·시작 소리 페이드 (초) */
+export function usePlaylistPlayer(tracks: ProjectTrackDto[], fade = 0) {
   const [state, setState] = useState<PlayerState>({ playing: false, time: 0, index: -1, error: null });
   const ref = useRef<PlaylistPlayer | null>(null);
 
@@ -33,6 +34,10 @@ export function usePlaylistPlayer(tracks: ProjectTrackDto[]) {
   useEffect(() => {
     ref.current?.setTracks(playerTracks);
   }, [playerTracks]);
+
+  useEffect(() => {
+    ref.current?.setFade(fade);
+  }, [fade]);
 
   return {
     ...state,

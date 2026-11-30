@@ -112,6 +112,32 @@ export function DesignPanel({
       </Section>
 
       {!lyrics && (
+        <Section title="곡 사이">
+          <Range
+            label="화면 페이드"
+            value={s.songTransition.video}
+            min={0}
+            max={2}
+            step={0.1}
+            format={(v) => (v === 0 ? '끔' : `${v.toFixed(1)}초`)}
+            onChange={(video) => update((x) => ({ ...x, songTransition: { ...x.songTransition, video } }))}
+          />
+          <Range
+            label="소리 페이드 (곡 끝·시작)"
+            value={s.songTransition.audio}
+            min={0}
+            max={5}
+            step={0.5}
+            format={(v) => (v === 0 ? '끔' : `${v.toFixed(1)}초`)}
+            onChange={(audio) => update((x) => ({ ...x, songTransition: { ...x.songTransition, audio } }))}
+          />
+          <p className="text-xs leading-relaxed text-text-3">
+            화면은 다음 곡 화면으로 서서히 넘어가요. 소리는 곡 끝에서 줄이고 다음 곡 시작에서 키워요 (곡이 겹치지 않아 타임스탬프는 그대로예요).
+          </p>
+        </Section>
+      )}
+
+      {!lyrics && (
       <Section title="트랙리스트">
         <Toggle label="화면에 트랙리스트 표시" checked={ll.visible} onChange={(visible) => list({ visible })} />
         <Segmented

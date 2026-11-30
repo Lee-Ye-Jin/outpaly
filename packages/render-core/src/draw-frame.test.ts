@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultSettings, type ProjectDoc } from '@outpaly/shared';
-import { backgroundRect, drawFrame, type FrameContext } from './draw-frame.ts';
+import { backgroundRect, drawFrame, drawFrameState, type FrameContext } from './draw-frame.ts';
 
 const bg = (over: Partial<{ fit: 'cover' | 'contain'; zoom: number; focusX: number; focusY: number }> = {}) => ({
   fit: 'cover' as const,
@@ -280,5 +280,22 @@ describe('가사 전환', () => {
     drawFrame(ctx, lyricsDoc('fade'), 2, null, undefined, { from: 1, progress: 0.5 });
     // 전: 첫째·둘째·셋째, 후: 둘째·셋째·넷째
     expect(texts.map((t) => t.text).sort()).toEqual(['넷째', '둘째', '둘째', '셋째', '셋째', '첫째']);
+  });
+});
+
+describe('곡 사이 크로스페이드', () => {
+  it('전환 중이면 전 곡 화면을 보조 캔버스에 그려 진행률만큼 투명하게 겹친다', () => {
+    const main = recorder();
+    const scratch = recorder();
+    const alphas: number[] = [];
+    main.ctx.drawImage = () => alphas.push(main.ctx.globalAlpha);
+    const d = withTracks(2);
+    drawFrameState(main.ctx, d, { current: 1, transition: { from: 0, progress: 0.5 } }, null, undefined, { ctx: scratch.ctx, image: { width: 1, height: 1 } });
+    expect(scratch.calls.some((c) => c.op === 'text')).toBe(true);
+    expect(alphas).toEqual([0.5]);
+    // 전환이 아니면 보조 캔버스를 쓰지 않는다
+    const s2 = recorder();
+    drawFrameState(main.ctx, d, { current: 1, transition: null }, null, undefined, { ctx: s2.ctx, image: { width: 1, height: 1 } });
+    expect(s2.calls).toEqual([]);
   });
 });

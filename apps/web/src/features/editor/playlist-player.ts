@@ -37,6 +37,8 @@ export class PlaylistPlayer {
   private timer: ReturnType<typeof setInterval> | null = null;
   /** 재생 속도 (가사 싱크를 천천히 맞출 때). 곡 뒤 무음 길이에는 적용하지 않는다 */
   private rate = 1;
+  /** 곡 끝·시작 소리 페이드 (초). MP4 의 afade 와 같은 모양으로 들려준다 */
+  private fade = 0;
 
   constructor(private readonly onChange: (s: PlayerState) => void) {
     this.audio.preload = 'auto';
@@ -63,7 +65,7 @@ export class PlaylistPlayer {
       this.index = newIndex;
       this.time = (this.starts[newIndex] ?? 0) + Math.min(offset, playedDuration(tracks[newIndex]!) + tracks[newIndex]!.gapAfter);
       const t = tracks[newIndex]!;
-      this.audio.volume = gainToVolume(t.gain);
+      this.applyVolume();
     } else if (this.index >= 0) {
       // 재생 중인 곡이 빠졌다
       this.stop();
@@ -103,6 +105,25 @@ export class PlaylistPlayer {
       this.index = this.indexAt(clamped);
     }
     this.emit();
+  }
+
+  setFade(seconds: number) {
+    this.fade = seconds;
+    this.applyVolume();
+  }
+
+  /** 곡 볼륨 × 페이드 (곡 시작·끝에서 0 까지) */
+  private applyVolume() {
+    const track = this.tracks[this.index];
+    if (!track) return;
+    let mult = 1;
+    const played = playedDuration(track);
+    const fade = Math.min(this.fade, played / 2);
+    if (fade > 0) {
+      const offset = this.audio.currentTime - track.trimStart;
+      mult = Math.max(0, Math.min(1, offset / fade, (played - offset) / fade));
+    }
+    this.audio.volume = gainToVolume(track.gain) * mult;
   }
 
   setRate(rate: number) {
@@ -155,7 +176,7 @@ export class PlaylistPlayer {
     this.audio.currentTime = track.trimStart + offset;
     this.audio.defaultPlaybackRate = this.rate;
     this.audio.playbackRate = this.rate;
-    this.audio.volume = gainToVolume(track.gain);
+    this.applyVolume();
     this.audio.play().catch((e: unknown) => {
       if (e instanceof DOMException && e.name === 'AbortError') return; // 곡을 빨리 넘길 때 생기는 정상적인 중단
       this.error = '곡을 재생하지 못했어요.';
@@ -201,6 +222,7 @@ export class PlaylistPlayer {
     } else {
       const end = track.trimEnd ?? track.sourceDuration;
       this.time = start + Math.max(0, this.audio.currentTime - track.trimStart);
+      if (this.fade > 0) this.applyVolume();
       if (this.audio.currentTime >= end - 0.03) this.finishTrack();
     }
     this.emit();

@@ -10,8 +10,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
-import { renderPlan, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
-import { drawFrame, serverFonts, type FrameContext } from '@outpaly/render-core';
+import { playedDuration, renderPlan, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
+import { drawFrameState, serverFonts, type FrameContext } from '@outpaly/render-core';
 import type { RenderSnapshot } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
 import { probeDuration, RenderCancelledError, runFfmpeg } from './ffmpeg.ts';
@@ -86,11 +86,14 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const imageOf = (id: string): Image | null => images.get(id) ?? null;
   const canvas = createCanvas(width, height);
   const c2d = canvas.getContext('2d') as unknown as FrameContext<Image>;
+  // 곡 사이 크로스페이드: 전 곡 화면을 그려 둘 보조 캔버스
+  const scratchCanvas = createCanvas(width, height);
+  const scratch = { ctx: scratchCanvas.getContext('2d') as unknown as FrameContext<Image>, image: scratchCanvas as unknown as Image };
   const segments = renderPlan(doc, fps);
   const frames: string[] = [];
   for (const [i, seg] of segments.entries()) {
     throwIfCancelled(ctx.signal);
-    drawFrame(c2d, doc, seg.state.current, imageOf, serverFonts, seg.state.transition);
+    drawFrameState(c2d, doc, seg.state, imageOf, serverFonts, scratch);
     const file = path.join(ctx.workDir, `frame_${String(i).padStart(5, '0')}.png`);
     await fs.writeFile(file, await canvas.encode('png'));
     frames.push(file);
@@ -121,6 +124,9 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const chains = doc.tracks.map((t, i) => {
     const f = [`atrim=start=${t.trimStart}${t.trimEnd !== null ? `:end=${t.trimEnd}` : ''}`, 'asetpts=PTS-STARTPTS'];
     if (t.gain) f.push(`volume=${t.gain}dB`);
+    // 곡 사이 소리 페이드: 곡 끝은 줄이고 시작은 키운다 (곡을 겹치지 않아서 타임스탬프는 그대로)
+    const fade = doc.kind === 'lyrics' ? 0 : Math.min(doc.songTransition?.audio ?? 0, playedDuration(t) / 2);
+    if (fade > 0) f.push(`afade=t=in:st=0:d=${fade}`, `afade=t=out:st=${r3(playedDuration(t) - fade)}:d=${fade}`);
     f.push('aresample=48000', 'aformat=sample_fmts=fltp:channel_layouts=stereo');
     // 곡 뒤 무음 + MP3 끝 패딩 오차 제거: 계산한 칸 길이에 정확히 맞춘다 (타임스탬프 = 실제 곡 경계)
     f.push(`apad=whole_dur=${slot(i)}`, `atrim=end=${slot(i)}`);

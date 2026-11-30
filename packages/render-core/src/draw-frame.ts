@@ -433,3 +433,39 @@ export function drawFrame<I extends FrameImage>(
   ctx.restore();
   return layout;
 }
+
+/** 곡 사이 크로스페이드에 쓰는 보조 캔버스 (본 캔버스와 같은 크기·같은 변환으로 준비해서 넘긴다) */
+export interface ScratchCanvas<I extends FrameImage> {
+  ctx: FrameContext<I>;
+  /** ctx 의 캔버스를 이미지처럼 그릴 수 있는 값 (HTMLCanvasElement, @napi-rs Canvas) */
+  image: I;
+}
+
+/**
+ * 화면 상태(editor-core frameStateAt / renderPlan)대로 그린다.
+ * - 가사 영상: 가사 줄 전환은 drawFrame 이 직접 보간
+ * - 플레이리스트: 곡 사이 전환이면 전 곡 화면(scratch 에 그림)을 새 곡 화면 위에 점점 투명하게 겹친다
+ */
+export function drawFrameState<I extends FrameImage>(
+  ctx: FrameContext<I>,
+  doc: ProjectDoc,
+  state: { current: number; transition: FrameTransition | null },
+  images: FrameImages<I>,
+  fonts: FontResolver = browserFonts,
+  scratch?: ScratchCanvas<I>
+): FrameLayout {
+  const t = state.transition;
+  if (doc.kind === 'lyrics') return drawFrame(ctx, doc, state.current, images, fonts, t);
+  const layout = drawFrame(ctx, doc, state.current, images, fonts);
+  if (t && scratch && t.from !== state.current) {
+    drawFrame(scratch.ctx, doc, t.from, images, fonts);
+    // 부드럽게 시작해서 부드럽게 끝나는 곡선 (smoothstep)
+    const p = Math.max(0, Math.min(1, t.progress));
+    const eased = p * p * (3 - 2 * p);
+    ctx.save();
+    ctx.globalAlpha = 1 - eased;
+    ctx.drawImage(scratch.image, 0, 0, doc.output.width, doc.output.height);
+    ctx.restore();
+  }
+  return layout;
+}
