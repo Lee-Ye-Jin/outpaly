@@ -333,7 +333,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                 </p>
               </div>
             ) : (
-              <DesignPanel settings={state.settings} update={update} layout={layout} />
+              <DesignPanel settings={state.settings} update={update} layout={layout} previewDoc={previewDoc} current={highlight} />
             )}
           </div>
         </aside>

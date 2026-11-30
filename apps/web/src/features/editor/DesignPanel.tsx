@@ -1,8 +1,9 @@
-import { createDefaultSettings, type ProjectSettings, type TextAlign } from '@outpaly/shared';
+import { createDefaultSettings, type ProjectDoc, type ProjectSettings, type TextAlign } from '@outpaly/shared';
 import type { FrameLayout } from '@outpaly/render-core';
 import { ColorInput, FontSelect, Range, Section, Segmented, TextInput, Toggle } from './controls.tsx';
 import { BackgroundSection } from './BackgroundSection.tsx';
 import { AlbumArtSection, LyricsStyleSection } from './LyricsDesign.tsx';
+import { LayoutPresetSection } from './LayoutPresets.tsx';
 
 type Update = (recipe: (s: ProjectSettings) => ProjectSettings) => void;
 
@@ -15,7 +16,20 @@ const px = (v: number) => `${Math.round(v)}px`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const times = (v: number) => `${v.toFixed(2).replace(/\.?0+$/, '')}배`;
 
-export function DesignPanel({ settings: s, update, layout }: { settings: ProjectSettings; update: Update; layout: FrameLayout | null }) {
+export function DesignPanel({
+  settings: s,
+  update,
+  layout,
+  previewDoc,
+  current
+}: {
+  settings: ProjectSettings;
+  update: Update;
+  layout: FrameLayout | null;
+  /** 배치 카드 미리보기에 쓰는 지금 문서 (예시 곡·가사 포함) */
+  previewDoc: ProjectDoc;
+  current: number;
+}) {
   const bg = (patch: Partial<ProjectSettings['background']>) => update((x) => ({ ...x, background: { ...x.background, ...patch } }));
   const title = (patch: Partial<ProjectSettings['titleLayer']>) => update((x) => ({ ...x, titleLayer: { ...x.titleLayer, ...patch } }));
   const list = (patch: Partial<ProjectSettings['tracklistLayer']>) =>
@@ -36,6 +50,8 @@ export function DesignPanel({ settings: s, update, layout }: { settings: Project
 
   return (
     <div className="flex flex-col gap-5 p-5">
+      <LayoutPresetSection settings={s} update={update} previewDoc={previewDoc} current={current} />
+
       <Section title="출력">
         <Segmented
           label="해상도"
