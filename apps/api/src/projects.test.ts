@@ -182,7 +182,8 @@ describe('가사 영상 프로젝트', () => {
       .patch(`/api/projects/${p.id}`)
       .send({ settings: { ...p.settings, lyricsLayer: { ...p.settings.lyricsLayer, lines } } })
       .expect(200);
-    expect((await agent.get(`/api/projects/${p.id}`)).body.project.settings.lyricsLayer.lines).toEqual(lines);
+    // 번역 칸이 생기기 전 형식으로 보내도 번역 없음(빈 문자열)으로 저장된다
+    expect((await agent.get(`/api/projects/${p.id}`)).body.project.settings.lyricsLayer.lines).toEqual(lines.map((l) => ({ ...l, translation: '' })));
   });
 
   it('가사 영상 이전에 저장된 프로젝트도 플레이리스트로 그대로 열린다', async () => {
