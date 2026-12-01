@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // 같은 Wi-Fi 의 핸드폰에서 http://<PC IP>:5173 으로 열 수 있게 모든 인터페이스에서 듣는다
+    host: true,
     // 개발 중에는 /api 를 Express 로 넘겨 같은 출처로 쓴다 (쿠키 인증을 단순하게)
     proxy: {
       '/api': 'http://localhost:4000'

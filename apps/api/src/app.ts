@@ -13,7 +13,7 @@ import { trashRouter, usageHandler } from './modules/trash/trash.routes.ts';
 import { templatesRouter } from './modules/templates/templates.routes.ts';
 import { requireAuth } from './middleware/auth.ts';
 import { loadSession } from './middleware/auth.ts';
-import { checkOrigin } from './middleware/origin.ts';
+import { checkOrigin, isAllowedOrigin } from './middleware/origin.ts';
 import { errorHandler, notFound } from './middleware/error.ts';
 
 export function createApp() {
@@ -22,7 +22,7 @@ export function createApp() {
   // 배포 시 로드밸런서/CloudFront 뒤에 있으면 실제 IP 로 rate limit 하도록 설정
   if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 
-  app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
+  app.use(cors({ origin: (origin, cb) => cb(null, !origin || isAllowedOrigin(origin)), credentials: true }));
   app.use(express.json({ limit: '1mb' })); // application/json 만 파싱. 업로드(audio/*) 본문은 그대로 스트림으로 둔다
   app.use(cookieParser());
   app.use('/api', checkOrigin, loadSession);
