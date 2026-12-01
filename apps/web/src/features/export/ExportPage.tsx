@@ -143,7 +143,7 @@ export function ExportPage() {
         <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-6 rounded-2xl border border-line bg-panel p-6 sm:p-7">
           <h1 className="font-display text-[26px] font-bold">MP4 만들기</h1>
 
-          <dl className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-3">
+          <dl className="grid grid-cols-2 sm:grid-cols-[repeat(3,minmax(0,1fr))] gap-3">
             {project.settings.kind === 'lyrics' ? (
               <Stat
                 label="가사 (시간 맞춤)"
@@ -220,9 +220,9 @@ export function ExportPage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-[10px] bg-panel-2 p-3.5">
+    <div className="flex min-w-0 flex-col gap-1 rounded-[10px] bg-panel-2 p-3.5">
       <dt className="text-xs text-text-2">{label}</dt>
-      <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+      <dd className="break-all text-lg font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }

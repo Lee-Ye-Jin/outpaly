@@ -123,7 +123,7 @@ export function DashboardPage() {
       <AppHeader />
       <main className="mx-auto flex max-w-6xl flex-col gap-7 px-4 py-10 sm:px-6">
         <div className="flex flex-wrap items-end gap-4">
-          <div className="flex-1">
+          <div className="min-w-full flex-1 sm:min-w-0">
             <h1 className="font-display text-3xl font-bold tracking-tight">내 프로젝트</h1>
             <p className="mt-1.5 text-text-2">{name}님, 음악을 모아 플레이리스트 영상이나 가사 영상으로 만들어요.</p>
           </div>
