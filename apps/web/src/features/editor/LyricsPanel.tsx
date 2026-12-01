@@ -169,6 +169,8 @@ export function LyricsPanel(p: Props) {
   const tap = () => {
     if (sync === null) return;
     const time = round2(Math.max(0, p.player.now() + trimStart));
+    // 핸드폰: 눌렀다는 느낌 (지원하는 기기만, 안드로이드)
+    navigator.vibrate?.(12);
     change(p.lines.map((l, k) => (k === sync ? { ...l, time } : l)));
     if (sync + 1 < p.lines.length) setSync(sync + 1);
     else stopSync();
@@ -311,9 +313,12 @@ export function LyricsPanel(p: Props) {
   return (
     <section
       aria-label="곡과 가사"
-      className="flex min-w-0 flex-[1_1_320px] flex-col border-r border-line bg-[#121216] lg:min-h-0 lg:w-[360px] lg:flex-none"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-line bg-[#121216] lg:w-[360px] lg:flex-none lg:overflow-visible lg:border-r"
     >
-      <SongSlot {...p} />
+      {/* 싱크 중에는 좁은 화면에서 곡 칸·도구를 숨겨 가사 목록 자리를 넓힌다 */}
+      <div className={sync !== null ? 'hidden lg:block' : ''}>
+        <SongSlot {...p} />
+      </div>
 
       <div className="flex items-baseline justify-between px-5 pt-4 pb-2">
         <h2 className="text-[15px] font-semibold">가사</h2>
@@ -322,7 +327,7 @@ export function LyricsPanel(p: Props) {
         </span>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 px-4 pb-2">
+      <div className={`flex-wrap gap-1.5 px-4 pb-2 ${sync !== null ? 'hidden lg:flex' : 'flex'}`}>
         <ToolButton onClick={() => setTextOpen(true)}>{p.lines.length ? '텍스트로 고치기' : '가사 붙여넣기'}</ToolButton>
         <ToolButton onClick={() => fileRef.current?.click()}>.lrc 불러오기</ToolButton>
         {p.lines.length > 0 && <ToolButton onClick={() => setShowTr(!showTr)}>{showTr ? '번역 칸 숨기기' : '번역 넣기'}</ToolButton>}
@@ -393,7 +398,7 @@ export function LyricsPanel(p: Props) {
         </p>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
+      <div className="px-2.5 pb-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {p.lines.length === 0 ? (
           <PasteBox onApply={(lines) => change(lines)} />
         ) : (
@@ -596,7 +601,7 @@ function LyricRow(props: {
           aria-label={`${n}번 줄 순서 바꾸기 (시간은 자리에 남아요)`}
           title="끌어서 순서 바꾸기 (가사 글자만 옮겨지고 시간은 자리에 남아요)"
           disabled={props.dragDisabled}
-          className="flex h-8 w-5 shrink-0 cursor-grab touch-none items-center justify-center text-text-3 hover:text-text active:cursor-grabbing disabled:cursor-default disabled:opacity-30"
+          className="flex h-10 w-8 shrink-0 cursor-grab lg:h-8 lg:w-5 touch-none items-center justify-center text-text-3 hover:text-text active:cursor-grabbing disabled:cursor-default disabled:opacity-30"
           {...attributes}
           {...listeners}
         >
@@ -626,7 +631,7 @@ function LyricRow(props: {
           placeholder="(간주 · 화면 비우기)"
           onFocus={props.onFocusRow}
           onChange={(e) => props.onText(e.target.value)}
-          className="min-h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent"
+          className="min-h-10 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] lg:min-h-8 outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent"
         />
         {props.status && (
           <span
@@ -641,7 +646,7 @@ function LyricRow(props: {
           aria-expanded={props.selected}
           title="이 줄 고치기 (시간 조절 · 다시 맞추기 · 줄 추가)"
           onClick={props.onToggleTools}
-          className={`flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-panel-2 hover:text-text ${props.selected ? 'text-text' : 'text-text-3'}`}
+          className={`flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-panel-2 hover:text-text lg:size-8 ${props.selected ? 'text-text' : 'text-text-3'}`}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             <circle cx="5" cy="12" r="2" />
@@ -711,7 +716,7 @@ function RowButton(props: { onClick: () => void; children: ReactNode; disabled?:
       title={props.title}
       disabled={props.disabled}
       onClick={props.onClick}
-      className={`min-h-8 rounded-md px-2 text-xs tabular-nums disabled:opacity-40 ${
+      className={`min-h-10 rounded-md px-2 text-xs tabular-nums disabled:opacity-40 lg:min-h-8 ${
         props.primary
           ? 'bg-accent font-semibold text-accent-ink hover:brightness-110'
           : props.danger
@@ -763,7 +768,7 @@ function TimeInput(props: {
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-      className={`min-h-8 w-[4.6rem] shrink-0 rounded-md border bg-ink px-1.5 text-xs tabular-nums outline-none focus:border-accent ${
+      className={`min-h-10 w-[4.6rem] shrink-0 rounded-md border lg:min-h-8 bg-ink px-1.5 text-xs tabular-nums outline-none focus:border-accent ${
         error || props.invalid ? 'border-warn text-warn' : props.outside ? 'border-line text-text-3 line-through' : 'border-line text-text-2'
       }`}
     />
@@ -789,7 +794,11 @@ function SyncBox(props: {
   const next = props.lines[props.index];
   const current = props.onScreen >= 0 ? props.lines[props.onScreen] : undefined;
   return (
-    <div className="mx-4 mb-2 flex flex-col gap-2 rounded-xl border border-accent/60 bg-[#1E1712] p-3" role="group" aria-label="싱크 맞추기">
+    <div
+      className="sticky top-0 z-10 mx-4 mb-2 flex flex-col gap-2 rounded-xl border border-accent/60 bg-[#1E1712] p-3 lg:static"
+      role="group"
+      aria-label="싱크 맞추기"
+    >
       <div className="flex items-center justify-between gap-2 text-xs text-text-2">
         <span>
           싱크 맞추는 중 · {props.index + 1}/{props.lines.length}

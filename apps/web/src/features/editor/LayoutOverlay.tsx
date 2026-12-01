@@ -225,7 +225,7 @@ export function LayoutOverlay({ layout, settings, update }: { layout: FrameLayou
             e.stopPropagation();
             onKeyDown(e, WIDTH_OF[kind]!);
           }}
-          className="absolute top-1/2 -right-2 h-8 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border border-white/70 bg-black/50 focus-visible:outline-2 focus-visible:outline-accent"
+          className="absolute top-1/2 -right-2 h-8 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm pointer-coarse:-right-3 pointer-coarse:h-12 pointer-coarse:w-5 border border-white/70 bg-black/50 focus-visible:outline-2 focus-visible:outline-accent"
         />
       )}
     </div>

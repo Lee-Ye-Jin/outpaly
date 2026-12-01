@@ -118,6 +118,14 @@ function Editor({ project }: { project: ProjectDetail }) {
   const player = usePlaylistPlayer(pts.tracks, lyricsMode ? 0 : state.settings.songTransition.audio, state.settings.visualizerLayer.visible);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'design' | 'track'>('design');
+  // 좁은 화면(핸드폰): 미리보기를 위에 고정하고, 아래에는 고른 패널 하나만 보여 준다 (아래 탭 바로 바꾼다)
+  const [mobileView, setMobileView] = useState<'tracks' | 'design' | 'track'>('tracks');
+  // 좁은 화면에서 미리보기를 크게 (패널을 가리고 미리보기만, 위치를 손가락으로 다듬을 때)
+  const [previewExpanded, setPreviewExpanded] = useState(false);
+  const openTab = (t: 'design' | 'track') => {
+    setTab(t);
+    setMobileView(t);
+  };
   const [libraryOpen, setLibraryOpen] = useState(false);
   // 링크로 가져오기 (서버가 내려받는 동안 창을 열어 두고 기다린다)
   const [importOpen, setImportOpen] = useState(false);
@@ -153,7 +161,7 @@ function Editor({ project }: { project: ProjectDetail }) {
 
   function selectTrack(id: string) {
     setSelectedId(id);
-    setTab('track');
+    openTab('track');
     const i = pts.tracks.findIndex((t) => t.id === id);
     if (i >= 0) player.seek(starts[i] ?? 0);
   }
@@ -199,8 +207,9 @@ function Editor({ project }: { project: ProjectDetail }) {
         : selectedIndex;
 
   return (
-    // 넓은 화면: 편집기를 창 높이에 고정하고 양쪽 패널만 각자 스크롤. 좁은 화면: 위아래로 쌓고 페이지 스크롤
-    <div className="flex min-h-screen flex-col lg:h-screen lg:min-h-0 lg:overflow-hidden">
+    // 넓은 화면: 편집기를 창 높이에 고정하고 양쪽 패널만 각자 스크롤.
+    // 좁은 화면: 위에 미리보기 고정, 그 아래 고른 패널 하나만 스크롤, 맨 아래 탭 바 (엄지가 닿는 자리)
+    <div className="flex h-dvh flex-col overflow-hidden lg:h-screen">
       <TopBar state={state} dispatch={dispatch} tracksBusy={pts.busy} trackCount={pts.tracks.length} render={renderState.render} />
       {state.conflict && <ConflictBanner state={state} dispatch={dispatch} />}
       {renderState.notice && <RenderNotice job={renderState.notice} onClose={renderState.dismissNotice} />}
@@ -213,7 +222,9 @@ function Editor({ project }: { project: ProjectDetail }) {
         </div>
       )}
 
-      <div className="flex flex-1 flex-wrap items-stretch lg:min-h-0 lg:flex-nowrap">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:items-stretch">
+        {/* 넓은 화면에서는 이 감싸개가 없는 것처럼(contents) 동작한다 */}
+        <div className={`${mobileView === 'tracks' && !previewExpanded ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col lg:contents`}>
         {lyricsMode ? (
           <LyricsPanel
             track={docs[0]}
@@ -233,7 +244,7 @@ function Editor({ project }: { project: ProjectDetail }) {
             onDismissUpload={uploads.dismiss}
             onOpenLibrary={() => setLibraryOpen(true)}
           onImportUrl={() => setImportOpen(true)}
-            onSelectTrack={() => setTab('track')}
+            onSelectTrack={() => openTab('track')}
             onRemoveTrack={() => docs[0] && pts.remove(docs[0].id)}
           />
         ) : (
@@ -250,15 +261,17 @@ function Editor({ project }: { project: ProjectDetail }) {
           onImportUrl={() => setImportOpen(true)}
         />
         )}
+        </div>
 
         {/* 미리보기 칸: 넓은 화면에서는 남은 공간에 "미리보기 + 안내 + 재생 막대" 묶음을 통째로 맞춘다.
             묶음 너비 = min(칸 너비, (칸 높이 - 아래 줄들 높이) × 화면 비율) → 창이 낮아도 재생 막대까지 보이고, 사이가 벌어지지 않는다 */}
         <section
           aria-label="미리보기"
-          className="flex min-w-0 flex-[999_1_560px] items-center justify-center p-4 sm:p-6 lg:min-h-0 lg:[container-type:size]"
+          className={`order-first flex min-w-0 items-center justify-center border-b border-line p-3 lg:order-none lg:min-h-0 lg:flex-[999_1_560px] lg:border-b-0 lg:p-6 lg:[container-type:size] ${previewExpanded ? 'min-h-0 flex-1' : 'flex-none'}`}
         >
           <div
-            className={`flex w-full flex-col gap-3 ${actualSize ? 'lg:w-[100cqw]' : 'lg:w-[min(100cqw,calc((100cqh-7.5rem)*var(--ar)))]'}`}
+            // 좁은 화면: 미리보기 높이를 화면의 1/3 정도로 (세로 영상도 패널 자리를 남기게), 크게 보기면 거의 전체
+            className={`flex flex-col gap-2 lg:gap-3 ${previewExpanded ? 'w-[min(100%,calc((100dvh-15rem)*var(--ar)))]' : 'w-[min(100%,calc(34dvh*var(--ar)))]'} ${actualSize ? 'lg:w-[100cqw]' : 'lg:w-[min(100cqw,calc((100cqh-7.5rem)*var(--ar)))]'}`}
             style={{ '--ar': state.settings.output.width / state.settings.output.height } as CSSProperties}
           >
             {/* 실제 크기: 영상 1픽셀 = 모니터 1픽셀 (Windows 화면 배율도 반영). 넘치면 이 칸 안에서 스크롤 */}
@@ -281,9 +294,18 @@ function Editor({ project }: { project: ProjectDetail }) {
                 />
                 <VisualizerOverlay layer={state.settings.visualizerLayer} playing={player.playing} analyser={player.analyser} />
                 <LayoutOverlay layout={layout} settings={state.settings} update={update} />
+                {/* 좁은 화면: 미리보기 크게 보기 (위치를 손가락으로 다듬을 때. 가로로 돌리면 더 커진다) */}
+                <button
+                  type="button"
+                  onClick={() => setPreviewExpanded(!previewExpanded)}
+                  aria-pressed={previewExpanded}
+                  className="absolute right-1.5 bottom-1.5 z-10 flex min-h-9 items-center rounded-md bg-black/60 px-2.5 text-xs text-white lg:hidden"
+                >
+                  {previewExpanded ? '작게' : '크게'}
+                </button>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-text-3">
+            <div className="hidden flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-text-3 lg:flex">
               <span>
                 {lyricsMode
                   ? `앨범아트·가사·곡 정보를 끌어서 옮길 수 있어요${placeholderLyrics ? ' · 가사를 넣기 전이라 예시 가사로 보여 줘요' : ''}`
@@ -315,8 +337,11 @@ function Editor({ project }: { project: ProjectDetail }) {
           </div>
         </section>
 
-        <aside aria-label="설정" className="flex min-w-0 flex-[1_1_280px] flex-col border-l border-line bg-[#121216] lg:min-h-0 lg:max-w-[340px]">
-          <div role="tablist" aria-label="설정 패널" className="flex gap-1 border-b border-line p-3">
+        <aside
+          aria-label="설정"
+          className={`${mobileView !== 'tracks' && !previewExpanded ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col bg-[#121216] lg:flex lg:max-w-[340px] lg:flex-[1_1_280px] lg:border-l lg:border-line`}
+        >
+          <div role="tablist" aria-label="설정 패널" className="hidden gap-1 border-b border-line p-3 lg:flex">
             {(
               [
                 ['design', '디자인'],
@@ -328,7 +353,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                 type="button"
                 role="tab"
                 aria-selected={tab === key}
-                onClick={() => setTab(key)}
+                onClick={() => openTab(key)}
                 className={`min-h-10 flex-1 rounded-lg text-[13px] font-semibold ${
                   tab === key ? 'bg-[#2A2A34] text-text' : 'text-text-2 hover:text-text'
                 }`}
@@ -364,9 +389,9 @@ function Editor({ project }: { project: ProjectDetail }) {
                 <p className="rounded-lg bg-panel-2 px-3 py-2.5 text-text-2">
                   {pts.tracks.length === 0
                     ? lyricsMode
-                      ? '먼저 왼쪽에서 곡을 넣어 주세요.'
-                      : '먼저 왼쪽에서 음악을 추가해 주세요.'
-                    : '왼쪽 플레이리스트에서 곡 이름을 누르면 여기에 그 곡의 설정이 나와요.'}
+                      ? '먼저 곡 패널(핸드폰: 아래 곡 탭)에서 곡을 넣어 주세요.'
+                      : '먼저 플레이리스트(핸드폰: 아래 곡 탭)에서 음악을 추가해 주세요.'
+                    : '플레이리스트에서 곡 이름을 누르면 여기에 그 곡의 설정이 나와요.'}
                 </p>
               </div>
             ) : (
@@ -375,6 +400,31 @@ function Editor({ project }: { project: ProjectDetail }) {
           </div>
         </aside>
       </div>
+
+      {/* 좁은 화면 아래 탭 바 */}
+      <nav aria-label="편집 패널" className="flex shrink-0 border-t border-line bg-[#111115] pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {(
+          [
+            ['tracks', lyricsMode ? '곡 · 가사' : '곡'],
+            ['design', '디자인'],
+            ['track', '곡 설정']
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={mobileView === key && !previewExpanded}
+            onClick={() => {
+              setPreviewExpanded(false);
+              if (key === 'tracks') setMobileView('tracks');
+              else openTab(key);
+            }}
+            className={`min-h-13 flex-1 text-[13px] font-semibold ${mobileView === key && !previewExpanded ? 'text-accent' : 'text-text-2'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
       <PromptDialog
         open={importOpen}
@@ -419,9 +469,9 @@ function TopBar({
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-5">
       <Link to="/" className="flex min-h-11 items-center" aria-label="내 프로젝트로 돌아가기">
-        <Logo />
+        <Logo compact />
       </Link>
-      <span className="text-text-3" aria-hidden>
+      <span className="hidden text-text-3 sm:inline" aria-hidden>
         /
       </span>
       <label className="sr-only" htmlFor="project-title">
@@ -434,12 +484,12 @@ function TopBar({
         onChange={(e) => dispatch({ type: 'setTitle', title: e.target.value })}
         aria-invalid={err ? true : undefined}
         title={err ?? undefined}
-        className={`min-h-10 w-[min(22rem,100%)] min-w-0 rounded-lg border bg-transparent px-2.5 font-semibold outline-none hover:border-line-strong focus:border-accent ${
+        className={`min-h-10 min-w-0 flex-1 rounded-lg sm:w-[min(22rem,100%)] sm:flex-none border bg-transparent px-2.5 font-semibold outline-none hover:border-line-strong focus:border-accent ${
           err ? 'border-warn' : 'border-transparent'
         }`}
       />
       <SaveIndicator state={state} dispatch={dispatch} tracksBusy={tracksBusy} />
-      <div className="flex-1" />
+      <div className="hidden flex-1 sm:block" />
       {render && isActiveRender(render.status) && <RenderChip job={render} projectId={state.projectId} />}
       {trackCount > 0 ? (
         // 편집기를 떠날 때 남은 변경은 keepalive 로 저장된다 (useAutosave, useProjectTracks)
@@ -450,7 +500,7 @@ function TopBar({
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
           </svg>
-          MP4 만들기
+          MP4<span className="hidden sm:inline"> 만들기</span>
         </Link>
       ) : (
         <button
@@ -459,7 +509,7 @@ function TopBar({
           title="곡을 추가하면 영상을 만들 수 있어요"
           className="inline-flex min-h-10 items-center gap-2 rounded-[10px] bg-accent px-4 font-semibold text-accent-ink opacity-50"
         >
-          MP4 만들기
+          MP4<span className="hidden sm:inline"> 만들기</span>
         </button>
       )}
     </header>
@@ -534,7 +584,8 @@ function SaveIndicator({ state, dispatch, tracksBusy }: { state: EditorState; di
           <path d="M5 12l5 5L20 7" />
         </svg>
       )}
-      {text[status]}
+      {/* 핸드폰: 평소(저장됨·저장 중)에는 아이콘·짧게만, 문제가 있을 때는 글자 그대로 */}
+      <span className={status === 'saved' || status === 'dirty' ? 'sr-only sm:not-sr-only' : ''}>{text[status]}</span>
       {status === 'error' && (
         <button
           type="button"

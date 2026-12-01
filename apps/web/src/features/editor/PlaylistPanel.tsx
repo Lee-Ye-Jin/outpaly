@@ -51,7 +51,7 @@ export function PlaylistPanel(p: Props) {
   }
 
   return (
-    <section aria-label="플레이리스트" className="flex min-w-0 flex-[1_1_280px] flex-col border-r border-line bg-[#121216] lg:min-h-0 lg:max-w-[340px]">
+    <section aria-label="플레이리스트" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-line bg-[#121216] lg:max-w-[340px] lg:flex-[1_1_280px] lg:overflow-visible lg:border-r">
       <div className="flex items-baseline justify-between px-5 pt-5 pb-3">
         <h2 className="text-[15px] font-semibold">플레이리스트</h2>
         <span className="text-xs text-text-2">{p.tracks.length}곡</span>
@@ -68,7 +68,7 @@ export function PlaylistPanel(p: Props) {
           }}
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
-          className={`flex items-center gap-3 rounded-xl border-[1.5px] border-dashed p-4 text-left text-[#C9C8CF] transition disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`flex items-center gap-3 rounded-xl border-[1.5px] border-dashed p-3 text-left lg:p-4 text-[#C9C8CF] transition disabled:cursor-not-allowed disabled:opacity-50 ${
             dragOver ? 'border-accent bg-accent/10' : 'border-line-strong bg-[#16161B] hover:border-text-3'
           }`}
         >
@@ -76,7 +76,17 @@ export function PlaylistPanel(p: Props) {
             <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
           </svg>
           <span className="flex flex-col gap-0.5">
-            <span className="text-[13px] font-medium">{full ? `최대 ${MAX_TRACKS_PER_PROJECT}곡이에요` : '음악 파일을 끌어다 놓거나 클릭'}</span>
+            {/* 핸드폰에는 끌어다 놓기가 없어서 "올리기"로만 */}
+            <span className="text-[13px] font-medium">
+              {full ? (
+                `최대 ${MAX_TRACKS_PER_PROJECT}곡이에요`
+              ) : (
+                <>
+                  <span className="lg:hidden">음악 파일 올리기</span>
+                  <span className="hidden lg:inline">음악 파일을 끌어다 놓거나 클릭</span>
+                </>
+              )}
+            </span>
             <span className="text-xs text-text-3">MP3 · WAV · 곡당 최대 100MB</span>
           </span>
         </button>
@@ -91,6 +101,8 @@ export function PlaylistPanel(p: Props) {
             e.target.value = '';
           }}
         />
+        {/* 좁은 화면: 내 음악·링크를 한 줄에 (곡 목록 자리를 넓히려고) */}
+        <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-col">
         <button
           type="button"
           onClick={p.onOpenLibrary}
@@ -103,10 +115,11 @@ export function PlaylistPanel(p: Props) {
           type="button"
           onClick={p.onImportUrl}
           disabled={full}
-          className="min-h-9 self-start rounded-lg px-1 text-[13px] text-accent hover:underline disabled:opacity-50"
+          className="min-h-10 rounded-lg border border-line-strong text-sm text-accent disabled:opacity-50 lg:min-h-9 lg:self-start lg:border-0 lg:px-1 lg:text-[13px] lg:hover:underline"
         >
           링크로 가져오기
         </button>
+        </div>
       </div>
 
       {p.uploads.length > 0 && (
@@ -139,7 +152,7 @@ export function PlaylistPanel(p: Props) {
         </ul>
       )}
 
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-2.5">
+      <div className="mt-3 px-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {p.tracks.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-text-3">아직 곡이 없어요.</p>
         ) : (
