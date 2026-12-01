@@ -20,11 +20,15 @@ export function useProjectRender(projectId: string): ProjectRender {
   const [notice, setNotice] = useState<RenderJobDto | null>(null);
   // 편집기가 열려 있는 동안 진행 중인 것을 본 렌더 id: 이것이 끝났을 때만 알린다
   const seenActive = useRef(new Set<string>());
+  // 이미 알린 렌더 id: 15초마다 다시 확인해도 같은 알림이 되살아나지 않게 한다
+  const notified = useRef(new Set<string>());
 
   useEffect(() => {
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     seenActive.current.clear();
+    notified.current.clear();
+    const mountedAt = Date.now();
     setRender(null);
     setNotice(null);
 
@@ -38,8 +42,15 @@ export function useProjectRender(projectId: string): ProjectRender {
           if (isActiveRender(latest.status)) {
             seenActive.current.add(latest.id);
             next = ACTIVE_POLL_MS;
-          } else if (seenActive.current.delete(latest.id) && (latest.status === 'COMPLETED' || latest.status === 'FAILED')) {
-            setNotice(latest);
+          } else if (latest.status === 'COMPLETED' || latest.status === 'FAILED') {
+            // 짧은 영상은 15초 확인 사이에 시작하고 끝날 수 있어 진행 중인 모습을 못 본다:
+            // 편집기를 연 뒤에 끝난 렌더(끝난 시각이 열린 시각보다 늦음)도 알린다
+            const wasActive = seenActive.current.delete(latest.id);
+            const finishedMs = Date.parse(latest.finishedAt ?? latest.createdAt);
+            if (wasActive || (!notified.current.has(latest.id) && finishedMs > mountedAt)) {
+              notified.current.add(latest.id);
+              setNotice(latest);
+            }
           }
         }
       } catch {
