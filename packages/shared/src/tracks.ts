@@ -52,6 +52,12 @@ export const CompleteTrackUploadInput = z.object({
 });
 export type CompleteTrackUploadInput = z.input<typeof CompleteTrackUploadInput>;
 
+/** 링크로 가져오기: MP3·WAV 파일을 바로 받는 링크 (Google Drive·Dropbox 공유 링크도 됨) */
+export const ImportTrackUrlInput = z.object({
+  url: z.string({ error: '링크를 입력해 주세요.' }).trim().min(1, { error: '링크를 입력해 주세요.' }).max(2000, { error: '링크가 너무 길어요.' })
+});
+export type ImportTrackUrlInput = z.input<typeof ImportTrackUrlInput>;
+
 // ---------- 응답 ----------
 
 export interface TrackDto {

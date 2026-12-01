@@ -1,6 +1,7 @@
 import type {
   AddProjectTracksInput,
   CompleteTrackUploadInput,
+  ImportTrackUrlInput,
   ProjectTracksResponse,
   RequestTrackUploadInput,
   TrackListResponse,
@@ -14,6 +15,8 @@ export const tracksApi = {
   list: (signal?: AbortSignal) => request<TrackListResponse>('/api/tracks', { signal }),
   requestUpload: (body: RequestTrackUploadInput) => request<UploadTarget>('/api/tracks/upload-url', { method: 'POST', body }),
   complete: (body: CompleteTrackUploadInput) => request<TrackResponse>('/api/tracks/complete', { method: 'POST', body }),
+  /** 링크에서 서버가 받아 등록 (오래 걸릴 수 있다: 최대 2분) */
+  importUrl: (body: ImportTrackUrlInput) => request<TrackResponse>('/api/tracks/import-url', { method: 'POST', body }),
   remove: (id: string) => request<void>(`/api/tracks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   streamUrl: (id: string) => `/api/tracks/${encodeURIComponent(id)}/stream`
 };

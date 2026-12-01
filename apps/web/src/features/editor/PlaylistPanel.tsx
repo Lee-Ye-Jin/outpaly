@@ -25,6 +25,7 @@ interface Props {
   onFiles: (files: File[]) => void;
   onDismissUpload: (id: string) => void;
   onOpenLibrary: () => void;
+  onImportUrl: () => void;
 }
 
 export function PlaylistPanel(p: Props) {
@@ -97,6 +98,14 @@ export function PlaylistPanel(p: Props) {
           className="min-h-10 rounded-lg border border-line-strong text-sm hover:bg-panel-2 disabled:opacity-50"
         >
           내 음악에서 추가
+        </button>
+        <button
+          type="button"
+          onClick={p.onImportUrl}
+          disabled={full}
+          className="min-h-9 self-start rounded-lg px-1 text-[13px] text-accent hover:underline disabled:opacity-50"
+        >
+          링크로 가져오기
         </button>
       </div>
 

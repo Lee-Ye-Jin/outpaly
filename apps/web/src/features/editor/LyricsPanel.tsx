@@ -48,6 +48,7 @@ interface Props {
   onFiles: (files: File[]) => void;
   onDismissUpload: (id: string) => void;
   onOpenLibrary: () => void;
+  onImportUrl: () => void;
   onSelectTrack: () => void;
   onRemoveTrack: () => void;
 }
@@ -1065,6 +1066,9 @@ function SongSlot(p: Props) {
       />
       <button type="button" onClick={p.onOpenLibrary} className="min-h-10 rounded-lg border border-line-strong text-sm hover:bg-panel-2">
         내 음악에서 고르기
+      </button>
+      <button type="button" onClick={p.onImportUrl} className="min-h-9 self-start rounded-lg px-1 text-[13px] text-accent hover:underline">
+        링크로 가져오기
       </button>
       {p.uploads.map((u) => (
         <div key={u.id} className="rounded-lg bg-panel-2 px-3 py-2 text-xs">

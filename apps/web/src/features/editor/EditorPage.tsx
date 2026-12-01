@@ -19,6 +19,8 @@ import { ProjectCanvas } from '../render/ProjectCanvas.tsx';
 import { DesignPanel } from './DesignPanel.tsx';
 import { editorReducer, initEditor, saveStatus, titleError, type EditorAction, type EditorState } from './editor-state.ts';
 import { LibraryDialog } from './LibraryDialog.tsx';
+import { PromptDialog } from '../../components/Dialog.tsx';
+import { tracksApi } from '../../services/tracks-api.ts';
 import { LyricsPanel } from './LyricsPanel.tsx';
 import { LayoutOverlay } from './LayoutOverlay.tsx';
 import { VisualizerOverlay } from './VisualizerOverlay.tsx';
@@ -117,6 +119,27 @@ function Editor({ project }: { project: ProjectDetail }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'design' | 'track'>('design');
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // 링크로 가져오기 (서버가 내려받는 동안 창을 열어 두고 기다린다)
+  const [importOpen, setImportOpen] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  async function importFromUrl(url: string) {
+    setImportBusy(true);
+    setImportError(null);
+    try {
+      const { track } = await tracksApi.importUrl({ url });
+      // 내 음악에는 들어갔으니, 프로젝트에 자리가 없으면 알리고 끝
+      if (room <= 0) setImportError('내 음악에 넣었어요. 이 프로젝트에는 더 넣을 자리가 없어요.');
+      else {
+        await pts.add([track.id]);
+        setImportOpen(false);
+      }
+    } catch (e) {
+      setImportError(e instanceof ApiRequestError ? e.message : '가져오지 못했어요.');
+    } finally {
+      setImportBusy(false);
+    }
+  }
   const [layout, setLayout] = useState<FrameLayout | null>(null);
   const [actualSize, setActualSize] = useActualSizePref();
   const dpr = useDevicePixelRatio();
@@ -209,6 +232,7 @@ function Editor({ project }: { project: ProjectDetail }) {
             onFiles={uploads.start}
             onDismissUpload={uploads.dismiss}
             onOpenLibrary={() => setLibraryOpen(true)}
+          onImportUrl={() => setImportOpen(true)}
             onSelectTrack={() => setTab('track')}
             onRemoveTrack={() => docs[0] && pts.remove(docs[0].id)}
           />
@@ -223,6 +247,7 @@ function Editor({ project }: { project: ProjectDetail }) {
           onFiles={uploads.start}
           onDismissUpload={uploads.dismiss}
           onOpenLibrary={() => setLibraryOpen(true)}
+          onImportUrl={() => setImportOpen(true)}
         />
         )}
 
@@ -351,6 +376,22 @@ function Editor({ project }: { project: ProjectDetail }) {
         </aside>
       </div>
 
+      <PromptDialog
+        open={importOpen}
+        title="링크로 가져오기"
+        label="MP3·WAV 파일 링크 (구글 드라이브·드롭박스 공유 링크도 돼요. 유튜브·음원 사이트는 안 돼요)"
+        initialValue=""
+        confirmLabel={importBusy ? '가져오는 중…' : '가져오기'}
+        maxLength={2000}
+        pending={importBusy}
+        error={importError}
+        onSubmit={(url) => void importFromUrl(url)}
+        onClose={() => {
+          if (importBusy) return;
+          setImportOpen(false);
+          setImportError(null);
+        }}
+      />
       <LibraryDialog
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
