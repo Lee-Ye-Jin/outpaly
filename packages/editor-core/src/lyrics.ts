@@ -97,7 +97,7 @@ export function parsePlainLyrics(text: string, opts: { keepBlank?: boolean } = {
     if (!r && !opts.keepBlank) continue;
     // 빈 줄이 연달아 있으면 하나만
     if (!r && out.length > 0 && out[out.length - 1]!.text === '') continue;
-    out.push({ time: null, text: r, translation: '' });
+    out.push({ time: null, text: r, pronunciation: '', translation: '' });
   }
   while (out.length && out[0]!.text === '') out.shift();
   while (out.length && out[out.length - 1]!.text === '') out.pop();
@@ -170,15 +170,20 @@ export function parseLrc(text: string): LrcResult {
   };
 }
 
-/** 같은 시각의 줄이 둘이면 두 번째를 번역으로 (셋 이상이면 나머지는 따로 둔다) */
+/**
+ * 같은 시각의 줄 묶음: 2줄이면 원문·번역, 3줄이면 원문·발음·번역 (흔히 쓰는 .lrc 방식).
+ * 4줄 이상이면 3줄씩 끊고 나머지는 따로 둔다
+ */
 function mergeTranslations(sorted: readonly { time: number; text: string }[]): LyricLine[] {
-  const out: LyricLine[] = [];
+  const groups: { time: number; texts: string[] }[] = [];
   for (const l of sorted) {
-    const prev = out[out.length - 1];
-    if (prev && prev.time !== null && Math.abs(prev.time - l.time) < 0.005 && !prev.translation && l.text) prev.translation = l.text;
-    else out.push({ time: l.time, text: l.text, translation: '' });
+    const g = groups[groups.length - 1];
+    if (g && Math.abs(g.time - l.time) < 0.005 && g.texts.length < 3 && l.text) g.texts.push(l.text);
+    else groups.push({ time: l.time, texts: [l.text] });
   }
-  return out;
+  return groups.map(({ time, texts: [text = '', a = '', b] }) =>
+    b !== undefined ? { time, text, pronunciation: a, translation: b } : { time, text, pronunciation: '', translation: a }
+  );
 }
 
 /** .lrc 형식 시각: 75.5 → "01:15.50" */
@@ -205,7 +210,9 @@ export function toLrc(lines: readonly LyricLine[], meta: { title?: string; artis
   for (const l of lines) {
     if (l.time === null) continue;
     out.push(`[${formatLrcTime(l.time)}]${l.text}`);
-    // 번역: 같은 시각의 두 번째 줄 (흔히 쓰는 .lrc 번역 방식)
+    // 같은 시각의 다음 줄들: 발음이 있으면 원문·발음·번역 3줄, 없으면 원문·번역 2줄 (흔히 쓰는 .lrc 방식).
+    // 발음만 있고 번역이 없으면 다시 읽을 때 번역으로 읽힌다 (.lrc 로는 구분할 방법이 없다)
+    if (l.pronunciation) out.push(`[${formatLrcTime(l.time)}]${l.pronunciation}`);
     if (l.translation) out.push(`[${formatLrcTime(l.time)}]${l.translation}`);
   }
   return out.join('\n') + '\n';
@@ -225,12 +232,13 @@ export function relinkLyricTimes(oldLines: readonly LyricLine[], newTexts: reado
       dp[i]![j] = a[i] === newTexts[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
     }
   }
-  const out: LyricLine[] = newTexts.map((text) => ({ time: null, text, translation: '' }));
+  const out: LyricLine[] = newTexts.map((text) => ({ time: null, text, pronunciation: '', translation: '' }));
   let i = 0;
   let j = 0;
   while (i < n && j < m) {
     if (a[i] === newTexts[j]) {
       out[j]!.time = oldLines[i]!.time;
+      out[j]!.pronunciation = oldLines[i]!.pronunciation;
       out[j]!.translation = oldLines[i]!.translation;
       i++;
       j++;
@@ -246,8 +254,8 @@ export function relinkLyricTimes(oldLines: readonly LyricLine[], newTexts: reado
  */
 export function moveLyricText(lines: readonly LyricLine[], from: number, to: number): LyricLine[] {
   if (from === to || from < 0 || to < 0 || from >= lines.length || to >= lines.length) return [...lines];
-  // 번역은 원문과 함께 옮긴다
-  const texts = lines.map((l) => ({ text: l.text, translation: l.translation }));
+  // 발음·번역은 원문과 함께 옮긴다
+  const texts = lines.map((l) => ({ text: l.text, pronunciation: l.pronunciation, translation: l.translation }));
   const [moved] = texts.splice(from, 1);
   texts.splice(to, 0, moved!);
   return lines.map((l, i) => ({ time: l.time, ...texts[i]! }));

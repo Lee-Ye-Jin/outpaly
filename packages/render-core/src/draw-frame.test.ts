@@ -209,7 +209,7 @@ describe('drawFrame 배치', () => {
 describe('가사 영상', () => {
   const lyrics = (lines: string[], tweak: (s: ReturnType<typeof createDefaultSettings>) => void = () => {}): ProjectDoc => {
     const s = createDefaultSettings('가사', 'lyrics');
-    s.lyricsLayer.lines = lines.map((text, i) => ({ time: i * 5, text, translation: '' }));
+    s.lyricsLayer.lines = lines.map((text, i) => ({ time: i * 5, text, pronunciation: '', translation: '' }));
     tweak(s);
     return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
   };
@@ -246,7 +246,7 @@ describe('가사 영상', () => {
 
   it('플레이리스트에서는 가사를 그리지 않는다', () => {
     const { ctx, texts } = textRecorder();
-    drawFrame(ctx, withTracks(2, (s) => (s.lyricsLayer.lines = [{ time: 0, text: '가사', translation: '' }])), 0, null);
+    drawFrame(ctx, withTracks(2, (s) => (s.lyricsLayer.lines = [{ time: 0, text: '가사', pronunciation: '', translation: '' }])), 0, null);
     expect(texts.some((t) => t.text === '가사')).toBe(false);
   });
 });
@@ -255,7 +255,7 @@ describe('가사 전환', () => {
   const lyricsDoc = (transition: 'slide' | 'fade'): ProjectDoc => {
     const s = createDefaultSettings('가사', 'lyrics');
     s.lyricsLayer.transition = transition;
-    s.lyricsLayer.lines = ['첫째', '둘째', '셋째', '넷째'].map((text, i) => ({ time: i * 5, text, translation: '' }));
+    s.lyricsLayer.lines = ['첫째', '둘째', '셋째', '넷째'].map((text, i) => ({ time: i * 5, text, pronunciation: '', translation: '' }));
     return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
   };
   const ys = (d: ProjectDoc, current: number, t: { from: number; progress: number } | null) => {
@@ -325,7 +325,7 @@ describe('번역 가사', () => {
       const s = createDefaultSettings('가사', 'lyrics');
       s.lyricsLayer.contextLines = 0;
       s.lyricsLayer.showTranslation = show;
-      s.lyricsLayer.lines = [{ time: 0, text: 'Hello', translation: '안녕' }];
+      s.lyricsLayer.lines = [{ time: 0, text: 'Hello', pronunciation: '', translation: '안녕' }];
       return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
     };
     const a = textRecorder();
@@ -344,7 +344,7 @@ describe('층 나눠 그리기 (렌더 속도)', () => {
   it('static 은 가사 없이 배경·제목, dynamic 은 배경 없이 가사만 그린다', () => {
     const s = createDefaultSettings('가사', 'lyrics');
     s.titleLayer.text = '곡 제목';
-    s.lyricsLayer.lines = [{ time: 0, text: '가사 한 줄', translation: '' }];
+    s.lyricsLayer.lines = [{ time: 0, text: '가사 한 줄', pronunciation: '', translation: '' }];
     const doc: ProjectDoc = { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
     const st = recorder();
     const stText = textRecorder();
@@ -358,5 +358,36 @@ describe('층 나눠 그리기 (렌더 속도)', () => {
     drawFrame(dyText.ctx, doc, 0, null, undefined, null, null, 'dynamic');
     expect(dy.calls.some((c) => c.op === 'rect')).toBe(false);
     expect(dyText.texts.map((t) => t.text)).toEqual(['가사 한 줄']);
+  });
+});
+
+describe('원문·발음·번역 3줄', () => {
+  const make = (tweak: (s: ReturnType<typeof createDefaultSettings>) => void = () => {}): ProjectDoc => {
+    const s = createDefaultSettings('가사', 'lyrics');
+    s.lyricsLayer.contextLines = 0;
+    s.lyricsLayer.lines = [{ time: 0, text: '真面目に', pronunciation: '마지메니', translation: '진지하게' }];
+    tweak(s);
+    return { ...withTracks(1), ...s, title: '가사', tracks: withTracks(1).tracks };
+  };
+  it('원문 → 발음 → 번역 순서로 아래로 쌓고, 발음을 끄면 원문·번역만', () => {
+    const a = textRecorder();
+    drawFrame(a.ctx, make(), 0, null);
+    expect(a.texts.map((t) => t.text)).toEqual(['真面目に', '마지메니', '진지하게']);
+    const y = a.texts.map((t) => t.y);
+    expect(y[0]!).toBeLessThan(y[1]!);
+    expect(y[1]!).toBeLessThan(y[2]!);
+    const b = textRecorder();
+    drawFrame(b.ctx, make((s) => (s.lyricsLayer.showPronunciation = false)), 0, null);
+    expect(b.texts.map((t) => t.text)).toEqual(['真面目に', '진지하게']);
+  });
+  it('판: current 면 지금 묶음 뒤에 반투명 판을 그린다', () => {
+    let fills = 0;
+    const { ctx } = recorder();
+    ctx.fill = () => void fills++;
+    drawFrame(ctx, make((s) => (s.lyricsLayer.panel = 'current')), 0, null, undefined, null, null, 'dynamic');
+    expect(fills).toBe(1);
+    fills = 0;
+    drawFrame(ctx, make(), 0, null, undefined, null, null, 'dynamic');
+    expect(fills).toBe(0);
   });
 });

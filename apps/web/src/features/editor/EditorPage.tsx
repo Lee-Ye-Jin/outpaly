@@ -99,7 +99,7 @@ const PLACEHOLDER_TRACKS: ProjectTrackDoc[] = [214, 187, 242, 201, 228].map((d, 
 }));
 
 // 가사를 넣기 전에 가사 칸의 모양을 볼 수 있도록 보여 주는 예시 (저장되지 않음)
-const PLACEHOLDER_LYRICS: LyricLine[] = ['가사를 넣으면', '이렇게 한 줄씩', '노래에 맞춰 바뀌어요'].map((text) => ({ time: null, text, translation: '' }));
+const PLACEHOLDER_LYRICS: LyricLine[] = ['가사를 넣으면', '이렇게 한 줄씩', '노래에 맞춰 바뀌어요'].map((text) => ({ time: null, text, pronunciation: '', translation: '' }));
 
 function Editor({ project }: { project: ProjectDetail }) {
   const [state, dispatch] = useReducer(editorReducer, project, initEditor);

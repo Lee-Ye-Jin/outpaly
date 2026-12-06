@@ -167,7 +167,9 @@ export const MAX_LYRIC_LINES = 500;
 export const LyricLine = z.object({
   time: z.number().min(0).max(36_000).nullable(),
   text: z.string().max(200),
-  /** 번역 (원문 아래 작은 글자). 없으면 빈 문자열 */
+  /** 발음 (원문 바로 아래, 예: 真面目に → 마지메니). 없으면 빈 문자열 */
+  pronunciation: z.string().max(200).default(''),
+  /** 번역 (맨 아래 작은 글자). 없으면 빈 문자열 */
   translation: z.string().max(200).default('')
 });
 export type LyricLine = z.infer<typeof LyricLine>;
@@ -195,6 +197,14 @@ export const LyricsLayer = z.object({
   transition: LyricsTransition.default('slide'),
   /** 번역 줄 보이기 (번역을 넣은 줄만) */
   showTranslation: z.boolean().default(true),
+  /** 발음 줄 보이기 (발음을 넣은 줄만) */
+  showPronunciation: z.boolean().default(true),
+  /** 발음 글자 색 (지금 줄). 앞뒤 줄은 같은 색을 흐리게 */
+  pronunciationColor: hexColor.default('#FFE066'),
+  /** 발음·번역 줄 크기 (원문 대비 배율) */
+  subScale: z.number().min(0.4).max(1).default(0.7),
+  /** 가사 뒤 반투명 판: none = 없음, current = 지금 묶음만, all = 묶음마다 (지금 묶음은 더 밝게) */
+  panel: z.enum(['none', 'current', 'all']).default('none'),
   /** 전환 시간 (초) */
   transitionDuration: z.number().min(0.1).max(1.5).default(0.4)
 });
@@ -228,7 +238,11 @@ export function defaultLyricsLayer(): LyricsLayer {
     lineSpacing: 1,
     transition: 'slide',
     transitionDuration: 0.4,
-    showTranslation: true
+    showTranslation: true,
+    showPronunciation: true,
+    pronunciationColor: '#FFE066',
+    subScale: 0.7,
+    panel: 'none'
   };
 }
 

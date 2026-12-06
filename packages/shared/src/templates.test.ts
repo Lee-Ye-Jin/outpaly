@@ -7,14 +7,14 @@ describe('디자인 템플릿', () => {
     const src = createDefaultSettings('원본', 'lyrics');
     src.background.color = '#123456';
     src.lyricsLayer.size = 90;
-    src.lyricsLayer.lines = [{ time: 1, text: '원본 가사', translation: '' }];
+    src.lyricsLayer.lines = [{ time: 1, text: '원본 가사', pronunciation: '', translation: '' }];
     src.titleLayer.text = '원본 제목';
     const tpl = templateSettingsOf(src);
     expect(tpl.lyricsLayer.lines).toEqual([]);
     expect(tpl.titleLayer.text).toBe('');
 
     const target = createDefaultSettings('대상', 'lyrics');
-    target.lyricsLayer.lines = [{ time: 2, text: '내 가사', translation: '번역' }];
+    target.lyricsLayer.lines = [{ time: 2, text: '내 가사', pronunciation: '', translation: '번역' }];
     target.titleLayer.text = '내 제목';
     target.titleLayer.subtitle = '가수';
     const out = applyTemplate(target, tpl);

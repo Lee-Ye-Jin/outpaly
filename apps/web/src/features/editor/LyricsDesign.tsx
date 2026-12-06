@@ -147,6 +147,31 @@ export function LyricsStyleSection({ settings: s, update }: { settings: ProjectS
     <Section title="가사 글자">
       <Toggle label="화면에 가사 표시" checked={ly.visible} onChange={(visible) => set({ visible })} />
       <Toggle label="번역 줄 보이기 (번역을 넣은 줄만)" checked={ly.showTranslation} onChange={(showTranslation) => set({ showTranslation })} />
+      <Toggle
+        label="발음 줄 보이기 (발음을 넣은 줄만)"
+        checked={ly.showPronunciation}
+        onChange={(showPronunciation) => set({ showPronunciation })}
+      />
+      {ly.showPronunciation && <ColorInput label="발음 색" value={ly.pronunciationColor} onChange={(pronunciationColor) => set({ pronunciationColor })} />}
+      <Range
+        label="발음·번역 크기 (원문 대비)"
+        value={ly.subScale}
+        min={0.4}
+        max={1}
+        step={0.05}
+        format={(v) => `${Math.round(v * 100)}%`}
+        onChange={(subScale) => set({ subScale })}
+      />
+      <Segmented
+        label="가사 뒤 판"
+        value={ly.panel}
+        options={[
+          { value: 'none', label: '없음' },
+          { value: 'current', label: '지금 묶음' },
+          { value: 'all', label: '묶음마다' }
+        ]}
+        onChange={(panel) => set({ panel })}
+      />
       <FontSelect label="글꼴" value={ly.font} onChange={(font) => set({ font })} />
       <Range label="크기 (지금 줄)" value={ly.size} min={20} max={140} step={1} format={px} onChange={(size) => set({ size })} />
       <Segmented

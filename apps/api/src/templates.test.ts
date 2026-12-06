@@ -13,7 +13,7 @@ describe('디자인 템플릿', () => {
   it('저장하면 가사 줄·제목 글자는 빠지고, 목록에 최근 것부터 나오고, 지울 수 있다', async () => {
     const { agent } = await signedInAgent(app);
     const s = createDefaultSettings('내 노래', 'lyrics');
-    s.lyricsLayer.lines = [{ time: 1, text: '가사', translation: '' }];
+    s.lyricsLayer.lines = [{ time: 1, text: '가사', pronunciation: '', translation: '' }];
     s.background.color = '#ABCDEF';
     const a = await agent.post('/api/templates').send({ name: '  밤 분위기 ', settings: s });
     expect(a.status).toBe(201);

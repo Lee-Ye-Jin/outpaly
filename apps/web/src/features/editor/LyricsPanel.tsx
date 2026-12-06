@@ -71,9 +71,10 @@ export function LyricsPanel(p: Props) {
   const [rate, setRateState] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [textOpen, setTextOpen] = useState(false);
-  const [trOpen, setTrOpen] = useState(false);
-  // 번역 칸: 번역이 하나라도 있으면 처음부터 보인다
-  const [showTr, setShowTr] = useState(() => p.lines.some((l) => l.translation));
+  // 발음·번역 붙여넣기 창 (어느 칸을 채우는지)
+  const [trOpen, setTrOpen] = useState<false | 'pronunciation' | 'translation'>(false);
+  // 발음·번역 칸: 하나라도 있으면 처음부터 보인다
+  const [showTr, setShowTr] = useState(() => p.lines.some((l) => l.translation || l.pronunciation));
   const [pendingImport, setPendingImport] = useState<LyricLine[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -284,7 +285,7 @@ export function LyricsPanel(p: Props) {
     const id = newId();
     const nextIds = [...ids.current];
     nextIds.splice(i, 0, id);
-    change([...p.lines.slice(0, i), { time: null, text: '', translation: '' }, ...p.lines.slice(i)], { ids: nextIds });
+    change([...p.lines.slice(0, i), { time: null, text: '', pronunciation: '', translation: '' }, ...p.lines.slice(i)], { ids: nextIds });
     setSelectedId(id);
   };
   const removeAt = (i: number) =>
@@ -330,8 +331,9 @@ export function LyricsPanel(p: Props) {
       <div className={`flex-wrap gap-1.5 px-4 pb-2 ${sync !== null ? 'hidden lg:flex' : 'flex'}`}>
         <ToolButton onClick={() => setTextOpen(true)}>{p.lines.length ? '텍스트로 고치기' : '가사 붙여넣기'}</ToolButton>
         <ToolButton onClick={() => fileRef.current?.click()}>.lrc 불러오기</ToolButton>
-        {p.lines.length > 0 && <ToolButton onClick={() => setShowTr(!showTr)}>{showTr ? '번역 칸 숨기기' : '번역 넣기'}</ToolButton>}
-        {showTr && p.lines.length > 0 && <ToolButton onClick={() => setTrOpen(true)}>번역 붙여넣기</ToolButton>}
+        {p.lines.length > 0 && <ToolButton onClick={() => setShowTr(!showTr)}>{showTr ? '발음·번역 칸 숨기기' : '발음·번역 넣기'}</ToolButton>}
+        {showTr && p.lines.length > 0 && <ToolButton onClick={() => setTrOpen('pronunciation')}>발음 붙여넣기</ToolButton>}
+        {showTr && p.lines.length > 0 && <ToolButton onClick={() => setTrOpen('translation')}>번역 붙여넣기</ToolButton>}
         {synced > 0 && <ToolButton onClick={exportLrc}>.lrc 저장</ToolButton>}
         <span className="flex-1" />
         <IconToolButton label="되돌리기 (Ctrl+Z)" disabled={undoStack.current.length === 0} onClick={undo}>
@@ -431,6 +433,7 @@ export function LyricsPanel(p: Props) {
                       onText={(text) => setLine(i, { text }, `text-${id}`)}
                       showTranslation={showTr}
                       onTranslation={(translation) => setLine(i, { translation }, `tr-${id}`)}
+                      onPronunciation={(pronunciation) => setLine(i, { pronunciation }, `pr-${id}`)}
                       onRemove={() => removeAt(i)}
                       actions={lineActions}
                     />
@@ -478,11 +481,13 @@ export function LyricsPanel(p: Props) {
       )}
 
       <TranslationDialog
-        open={trOpen}
+        open={trOpen !== false}
+        field={trOpen || 'translation'}
         lines={p.lines}
         onClose={() => setTrOpen(false)}
-        onApply={(translations) => {
-          change(p.lines.map((l, i) => ({ ...l, translation: (translations[i] ?? '').trim().slice(0, 200) })));
+        onApply={(values) => {
+          const field = trOpen || 'translation';
+          change(p.lines.map((l, i) => ({ ...l, [field]: (values[i] ?? '').trim().slice(0, 200) })));
           setTrOpen(false);
         }}
       />
@@ -567,6 +572,7 @@ function LyricRow(props: {
   onText: (text: string) => void;
   showTranslation: boolean;
   onTranslation: (text: string) => void;
+  onPronunciation: (text: string) => void;
   onRemove: () => void;
   actions: LineActions;
 }) {
@@ -656,7 +662,16 @@ function LyricRow(props: {
         </button>
       </div>
       {props.showTranslation && (
-        <div className="flex items-center gap-1 pr-10 pb-1 pl-[6.4rem]">
+        <div className="flex flex-col gap-0.5 pr-10 pb-1 pl-[6.4rem]">
+          <input
+            value={props.line.pronunciation}
+            maxLength={200}
+            aria-label={`${n}번 줄 발음`}
+            placeholder="발음 (예: 마지메니, 없으면 비워 두기)"
+            onFocus={props.onFocusRow}
+            onChange={(e) => props.onPronunciation(e.target.value)}
+            className="min-h-9 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-xs text-[#FFE066]/90 outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent lg:min-h-7"
+          />
           <input
             value={props.line.translation}
             maxLength={200}
@@ -664,7 +679,7 @@ function LyricRow(props: {
             placeholder="번역 (없으면 비워 두기)"
             onFocus={props.onFocusRow}
             onChange={(e) => props.onTranslation(e.target.value)}
-            className="min-h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-xs text-text-2 outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent"
+            className="min-h-9 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-xs text-text-2 outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent lg:min-h-7"
           />
         </div>
       )}
@@ -1110,8 +1125,15 @@ function SongSlot(p: Props) {
   );
 }
 
-/** 번역을 한 줄씩 붙여넣기: n번째 줄이 n번째 가사의 번역 (빈 줄 = 번역 없음) */
-function TranslationDialog(props: { open: boolean; lines: LyricLine[]; onClose: () => void; onApply: (translations: string[]) => void }) {
+/** 발음 또는 번역을 한 줄씩 붙여넣기: n번째 줄이 n번째 가사의 것 (빈 줄 = 없음) */
+function TranslationDialog(props: {
+  open: boolean;
+  field: 'pronunciation' | 'translation';
+  lines: LyricLine[];
+  onClose: () => void;
+  onApply: (values: string[]) => void;
+}) {
+  const label = props.field === 'pronunciation' ? '발음' : '번역';
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [text, setText] = useState('');
@@ -1119,7 +1141,7 @@ function TranslationDialog(props: { open: boolean; lines: LyricLine[]; onClose: 
     const d = ref.current;
     if (!d) return;
     if (props.open && !d.open) {
-      setText(props.lines.map((l) => l.translation).join('\n'));
+      setText(props.lines.map((l) => l[props.field]).join('\n'));
       d.showModal();
     }
     if (!props.open && d.open) d.close();
@@ -1140,9 +1162,9 @@ function TranslationDialog(props: { open: boolean; lines: LyricLine[]; onClose: 
       {props.open && (
         <div className="flex max-h-[85vh] flex-col gap-3 p-6">
           <h2 id={titleId} className="text-lg font-semibold">
-            번역 붙여넣기
+            {label} 붙여넣기
           </h2>
-          <p className="text-sm text-text-2">한 줄에 하나씩, 가사 줄 순서대로 넣어 주세요. 번역이 없는 줄은 빈 줄로 두면 돼요.</p>
+          <p className="text-sm text-text-2">한 줄에 하나씩, 가사 줄 순서대로 넣어 주세요. {label}이 없는 줄은 빈 줄로 두면 돼요.</p>
           <div className="grid min-h-72 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 overflow-hidden">
             <ol aria-label="가사 원문" className="overflow-y-auto rounded-lg bg-panel-2 p-3 text-sm leading-[1.625rem] text-text-3">
               {props.lines.map((l, i) => (
@@ -1154,13 +1176,13 @@ function TranslationDialog(props: { open: boolean; lines: LyricLine[]; onClose: 
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
-              aria-label="번역 (한 줄에 하나씩)"
+              aria-label={`${label} (한 줄에 하나씩)`}
               wrap="off"
               className="resize-none rounded-lg border border-line-strong bg-ink p-3 text-sm leading-[1.625rem] outline-none focus:border-accent"
             />
           </div>
           <p className="text-xs text-text-3">
-            {props.lines.length}줄 중 {filled}줄에 번역이 들어가요
+            {props.lines.length}줄 중 {filled}줄에 {label}이 들어가요
             {rows.length > props.lines.length ? ` (넘치는 ${rows.length - props.lines.length}줄은 버려요)` : ''}.
           </p>
           <div className="flex justify-end gap-2">
@@ -1176,7 +1198,7 @@ function TranslationDialog(props: { open: boolean; lines: LyricLine[]; onClose: 
               onClick={() => props.onApply(rows)}
               className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-ink hover:brightness-110"
             >
-              번역 넣기
+              {label} 넣기
             </button>
           </div>
         </div>

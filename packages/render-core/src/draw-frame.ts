@@ -353,20 +353,20 @@ export function drawFrame<I extends FrameImage>(
     const cy = ly.box.y * H;
     const rowH = (size: number) => size * 1.3 * ly.lineSpacing;
     const gap = ly.size * 0.45 * ly.lineSpacing;
-    // tr: 번역 줄 (원문 아래, 0.6배 크기)
-    type Item = { i: number; on: boolean; size: number; rows: string[]; tr: string[]; top: number; alpha: number };
-    const trRatio = 0.6;
+    // 한 줄 묶음 = 원문 + 발음(있으면) + 번역(있으면). 발음·번역은 원문의 subScale 배 크기
+    type Item = { i: number; on: boolean; size: number; rows: string[]; pr: string[]; tr: string[]; top: number; alpha: number };
+    const sub = ly.subScale ?? 0.6;
+    const subH = (size: number, pr: string[], tr: string[]) => (pr.length + tr.length) * rowH(size * sub);
     const block = (i: number, on: boolean) => {
       const size = on ? ly.size : ly.size * 0.8;
       ctx.font = font(ly.font, on ? 700 : 400, size);
       const rows = wrapText(ctx, ly.lines[i]?.text ?? '', boxW);
+      ctx.font = font(ly.font, 400, size * sub);
+      const pronunciation = ly.showPronunciation !== false ? (ly.lines[i]?.pronunciation ?? '') : '';
       const translation = ly.showTranslation ? (ly.lines[i]?.translation ?? '') : '';
-      let tr: string[] = [];
-      if (translation) {
-        ctx.font = font(ly.font, 400, size * trRatio);
-        tr = wrapText(ctx, translation, boxW, 2);
-      }
-      return { i, on, size, rows, tr, h: rows.length * rowH(size) + tr.length * rowH(size * trRatio) };
+      const pr = pronunciation ? wrapText(ctx, pronunciation, boxW, 2) : [];
+      const tr = translation ? wrapText(ctx, translation, boxW, 2) : [];
+      return { i, on, size, rows, pr, tr, h: rows.length * rowH(size) + subH(size, pr, tr) };
     };
     /** c 번째 줄이 지금 줄일 때의 배치 */
     const arrange = (c: number) => {
@@ -392,25 +392,45 @@ export function drawFrame<I extends FrameImage>(
       }
       return { items, top, bottom };
     };
+    // 판 여백 (묶음 위아래·좌우)
+    const pad = ly.size * 0.35;
     const draw = (b: Item) => {
       if (b.alpha <= 0.001) return;
+      const ts = b.size * sub;
+      const h = b.rows.length * rowH(b.size) + subH(b.size, b.pr, b.tr);
+      // 반투명 판: 지금 묶음은 밝게, 다른 묶음은 어둡게 (panel = all 일 때만)
+      if (ly.panel === 'all' || (ly.panel === 'current' && b.on)) {
+        ctx.save();
+        shadow(false, 0);
+        ctx.fillStyle = b.on ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.35)';
+        ctx.globalAlpha = Math.min(1, b.on ? 1 : b.alpha * 1.6);
+        roundedPath(ctx as unknown as FrameContext<never>, boxX - pad, b.top - pad / 2, boxW + pad * 2, h + pad, pad * 0.4);
+        ctx.fill();
+        ctx.restore();
+        shadow(ly.shadow, ly.size);
+      }
+      ctx.globalAlpha = Math.min(1, b.alpha);
+      const line = (rows: string[], size: number, top: number) =>
+        rows.forEach((row, k) => {
+          const w = ctx.measureText(row).width;
+          // 줄 높이 안에서 글자를 세로 가운데에
+          ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), top + k * rowH(size) + (rowH(size) - size * 1.15) / 2);
+        });
       ctx.font = font(ly.font, b.on ? 700 : 400, b.size);
       ctx.fillStyle = b.on ? ly.highlightColor : ly.color;
-      ctx.globalAlpha = Math.min(1, b.alpha);
-      b.rows.forEach((row, k) => {
-        const w = ctx.measureText(row).width;
-        // 줄 높이 안에서 글자를 세로 가운데에
-        ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), b.top + k * rowH(b.size) + (rowH(b.size) - b.size * 1.15) / 2);
-      });
+      line(b.rows, b.size, b.top);
+      let top = b.top + b.rows.length * rowH(b.size);
+      ctx.font = font(ly.font, 400, ts);
+      if (b.pr.length > 0) {
+        // 발음: 따로 고른 색 (앞뒤 줄은 묶음 투명도대로 흐리게)
+        ctx.fillStyle = ly.pronunciationColor ?? ly.highlightColor;
+        line(b.pr, ts, top);
+        top += b.pr.length * rowH(ts);
+      }
       if (b.tr.length > 0) {
-        const ts = b.size * trRatio;
-        const top = b.top + b.rows.length * rowH(b.size);
-        ctx.font = font(ly.font, 400, ts);
+        ctx.fillStyle = b.on ? ly.highlightColor : ly.color;
         ctx.globalAlpha = Math.min(1, b.alpha) * 0.85;
-        b.tr.forEach((row, k) => {
-          const w = ctx.measureText(row).width;
-          ctx.fillText(row, alignedX(ly.align, boxX, boxW, w), top + k * rowH(ts) + (rowH(ts) - ts * 1.15) / 2);
-        });
+        line(b.tr, ts, top);
       }
       ctx.globalAlpha = 1;
     };
@@ -441,6 +461,7 @@ export function drawFrame<I extends FrameImage>(
               on: p < 0.5 ? x.on : y.on,
               // 지금 줄이었거나 될 줄은 큰 글자 기준으로 줄바꿈한 것을 쓴다 (커지는 동안 칸을 넘지 않게)
               rows: x.on ? x.rows : y.rows,
+              pr: x.on ? x.pr : y.pr,
               tr: x.on ? x.tr : y.tr,
               size: lerp(x.size, y.size),
               top: lerp(x.top, y.top),

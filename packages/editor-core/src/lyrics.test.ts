@@ -14,11 +14,11 @@ import {
   toLrc
 } from './lyrics.ts';
 
-const line = (time: number | null, text: string, translation = '') => ({ time, text, translation });
+const line = (time: number | null, text: string, translation = '', pronunciation = '') => ({ time, text, pronunciation, translation });
 
 function lyricsDoc(lines: { time: number | null; text: string }[], trim: { start?: number; end?: number | null } = {}): ProjectDoc {
   const s = createDefaultSettings('가사', 'lyrics');
-  s.lyricsLayer.lines = lines.map((l) => ({ translation: '', ...l }));
+  s.lyricsLayer.lines = lines.map((l) => ({ pronunciation: '', translation: '', ...l }));
   return {
     ...s,
     title: '가사',
@@ -138,5 +138,13 @@ describe('번역 가사', () => {
     const old = [line(1, 'a', '에이'), line(2, 'b', '비')];
     expect(relinkLyricTimes(old, ['b', 'a'])[0]).toEqual(line(2, 'b', '비'));
     expect(moveLyricText(old, 1, 0)).toEqual([line(1, 'b', '비'), line(2, 'a', '에이')]);
+  });
+});
+
+describe('.lrc 원문·발음·번역', () => {
+  it('같은 시각 3줄은 원문·발음·번역, 쓸 때도 같은 모양', () => {
+    const r = parseLrc('[00:01.00]真面目に\n[00:01.00]마지메니\n[00:01.00]진지하게\n[00:03.00]Hello\n[00:03.00]안녕\n');
+    expect(r.lines).toEqual([line(1, '真面目に', '진지하게', '마지메니'), line(3, 'Hello', '안녕')]);
+    expect(toLrc(r.lines)).toBe('[00:01.00]真面目に\n[00:01.00]마지메니\n[00:01.00]진지하게\n[00:03.00]Hello\n[00:03.00]안녕\n');
   });
 });
