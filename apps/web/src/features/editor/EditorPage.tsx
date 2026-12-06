@@ -34,6 +34,7 @@ import { Transport } from './Transport.tsx';
 import { useAutosave } from './useAutosave.ts';
 import { usePlaylistPlayer } from './usePlaylistPlayer.ts';
 import { useProjectTracks } from './useProjectTracks.ts';
+import { useUploadConsent } from '../auth/UploadConsent.tsx';
 import { useUploads } from './useUploads.ts';
 import { useProjectRender } from './useProjectRender.ts';
 
@@ -133,9 +134,11 @@ function Editor({ project }: { project: ProjectDetail }) {
   const [importOpen, setImportOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const { ensureUploadConsent } = useUploadConsent();
   async function importFromUrl(url: string) {
-    setImportBusy(true);
     setImportError(null);
+    if (!(await ensureUploadConsent())) return;
+    setImportBusy(true);
     try {
       const { track } = await tracksApi.importUrl({ url });
       // 내 음악에는 들어갔으니, 프로젝트에 자리가 없으면 알리고 끝

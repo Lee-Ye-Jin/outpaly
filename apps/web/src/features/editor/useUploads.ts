@@ -6,6 +6,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ACCEPTED_AUDIO, MAX_TRACK_BYTES, type AcceptedAudioMime, type TrackDto } from '@outpaly/shared';
 import { ApiRequestError } from '../../services/api.ts';
 import { putFile, tracksApi } from '../../services/tracks-api.ts';
+import { useUploadConsent } from '../auth/UploadConsent.tsx';
 
 export type UploadStatus = 'waiting' | 'uploading' | 'processing' | 'done' | 'error';
 export interface UploadItem {
@@ -33,9 +34,22 @@ export function useUploads(onUploaded: (tracks: TrackDto[]) => Promise<void> | v
 
   const patch = (id: string, p: Partial<UploadItem>) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...p } : it)));
 
+  const { ensureUploadConsent } = useUploadConsent();
+
   const start = useCallback(
     (files: File[]) => {
       if (files.length === 0) return;
+      // 처음 올릴 때는 사용 권리 동의를 먼저 받는다 (거절하면 파일은 버린다)
+      void ensureUploadConsent().then((ok) => {
+        if (ok) run(files);
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ensureUploadConsent, onUploaded]
+  );
+
+  const run = useCallback(
+    (files: File[]) => {
       const batch = files.map((file) => ({ file, id: `u${++seq.current}`, mime: detectAudioMime(file) }));
       setItems((prev) => [...prev, ...batch.map((b) => ({ id: b.id, name: b.file.name, status: 'waiting' as const, progress: 0 }))]);
 

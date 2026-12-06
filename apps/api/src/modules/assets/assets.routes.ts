@@ -29,7 +29,7 @@ import { prisma } from '../../lib/prisma.ts';
 import { assetKeyPrefix, storage } from '../../lib/storage/index.ts';
 import { isUuid, parseBody } from '../../lib/validate.ts';
 import { HttpError } from '../../middleware/error.ts';
-import { currentUser, requireAuth } from '../../middleware/auth.ts';
+import { assertUploadConsent, currentUser, requireAuth } from '../../middleware/auth.ts';
 import { normalizeImage, UnsupportedImageError } from './image.ts';
 import { normalizeVideo, UnsupportedVideoError } from './video.ts';
 import { trashAsset } from '@outpaly/trash';
@@ -68,6 +68,7 @@ assetsRouter.get('/', async (req, res) => {
 
 assetsRouter.post('/upload-url', async (req, res) => {
   const user = currentUser(req);
+  assertUploadConsent(user);
   const input = parseBody(RequestAssetUploadInput, req.body);
   await assertQuota(user.id, input.sizeBytes);
   const video = isVideoMime(input.mimeType);

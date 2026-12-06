@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { BACKGROUND_PRESETS, IMAGE_ACCEPT_ATTR, VIDEO_ACCEPT_ATTR, type AssetDto, type ProjectSettings } from '@outpaly/shared';
 import { ApiRequestError } from '../../services/api.ts';
 import { assetsApi, uploadImage, uploadVideo } from '../../services/assets-api.ts';
+import { useUploadConsent } from '../auth/UploadConsent.tsx';
 import { ColorInput, Range, Section, Segmented } from './controls.tsx';
 
 type Bg = ProjectSettings['background'];
@@ -14,10 +15,12 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
   const [upload, setUpload] = useState<{ progress: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const { ensureUploadConsent } = useUploadConsent();
 
   async function onFile(file: File | undefined) {
     if (!file) return;
     setError(null);
+    if (!(await ensureUploadConsent())) return;
     setUpload({ progress: 0 });
     try {
       const asset = await uploadImage(file, (progress) => setUpload({ progress }));
@@ -36,6 +39,7 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
   async function onVideoFile(file: File | undefined) {
     if (!file) return;
     setError(null);
+    if (!(await ensureUploadConsent())) return;
     setVideoUpload({ progress: 0, converting: false });
     try {
       const asset = await uploadVideo(

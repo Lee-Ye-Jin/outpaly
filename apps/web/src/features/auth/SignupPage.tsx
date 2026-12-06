@@ -71,6 +71,7 @@ export function SignupPage() {
           hint={`${PASSWORD_MIN}자 이상`}
         />
         <SubmitButton pending={pending}>가입하기</SubmitButton>
+        <p className="text-xs text-text-3">음원·이미지를 올릴 때는 사용 권리가 있는 파일만 올려 주세요.</p>
       </form>
       <p className="mt-6 text-center text-sm text-text-2">
         이미 계정이 있나요?{' '}

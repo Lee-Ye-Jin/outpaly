@@ -42,7 +42,22 @@ export interface AuthUser {
   id: string;
   email: string;
   displayName: string | null;
+  /** 지금 버전의 업로드 권리 동의를 했는가 (안 했으면 음원·이미지·영상 업로드가 막힌다) */
+  uploadConsent: boolean;
 }
+
+// ---------- 업로드 권리 동의 ----------
+// 처음 업로드할 때 한 번 받는다. 문구를 바꾸면 버전을 올려 다시 받는다.
+export const UPLOAD_CONSENT_VERSION = 1;
+export const UPLOAD_CONSENT_ITEMS = [
+  '직접 만들었거나, 권리자에게 사용 허락을 받았거나, 라이선스 조건에 맞게 쓸 수 있는 파일만 올릴게요.',
+  '파일을 가지고 있다는 것만으로 영상에 쓸 권리가 생기지 않는다는 것을 알고 있어요.',
+  '올린 파일과 만든 영상의 권리 문제는 올린 사람에게 책임이 있다는 데 동의해요.'
+] as const;
+export const UploadConsentInput = z.object({
+  version: z.literal(UPLOAD_CONSENT_VERSION, { error: '동의 문구가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.' })
+});
+export type UploadConsentInput = z.input<typeof UploadConsentInput>;
 
 export interface AuthResponse {
   user: AuthUser;

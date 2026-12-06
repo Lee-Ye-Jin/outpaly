@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { Express } from 'express';
 import { expect } from 'vitest';
 import { createCanvas } from '@napi-rs/canvas';
+import { UPLOAD_CONSENT_VERSION } from '@outpaly/shared';
 
 let seq = 0;
 const run = Date.now().toString(36);
@@ -13,11 +14,13 @@ const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtur
 type Agent = ReturnType<typeof request.agent>;
 
 /** 새 사용자를 가입시키고 그 세션을 가진 agent 를 돌려준다 */
-export async function signedInAgent(app: Express, label = 'user') {
+/** 가입·로그인한 agent. 기본으로 업로드 권리 동의까지 해 둔다 (consent: false 면 동의 전 상태) */
+export async function signedInAgent(app: Express, label = 'user', opts: { consent?: boolean } = {}) {
   const email = `${label}-${run}-${++seq}@test.outpaly`;
   const agent = request.agent(app);
   const res = await agent.post('/api/auth/register').send({ email, password: 'correct horse battery' });
   expect(res.status).toBe(201);
+  if (opts.consent !== false) expect((await agent.post('/api/auth/upload-consent').send({ version: UPLOAD_CONSENT_VERSION })).status).toBe(200);
   return { agent, email, userId: res.body.user.id as string };
 }
 

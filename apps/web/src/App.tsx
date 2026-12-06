@@ -1,5 +1,6 @@
 import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { AuthProvider } from './features/auth/AuthContext.tsx';
+import { UploadConsentProvider } from './features/auth/UploadConsent.tsx';
 import { GuestOnly, RequireAuth } from './features/auth/RouteGuards.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { HomeRoute } from './features/home/HomeRoute.tsx';
@@ -26,6 +27,7 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <UploadConsentProvider>
         <Routes>
           <Route element={<GuestOnly />}>
             <Route path="/login" element={<LoginPage />} />
@@ -42,6 +44,7 @@ export function App() {
           <Route path="/dev" element={<DevPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </UploadConsentProvider>
       </AuthProvider>
     </BrowserRouter>
   );

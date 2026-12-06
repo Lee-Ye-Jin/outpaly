@@ -12,6 +12,7 @@ interface AuthContextValue {
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
+  acceptUploadConsent: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -51,7 +52,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ state, login, register, logout }), [state, login, register, logout]);
+  const acceptUploadConsent = useCallback(async () => {
+    const { user } = await authApi.uploadConsent();
+    setState({ status: 'authenticated', user });
+  }, []);
+
+  const value = useMemo(
+    () => ({ state, login, register, logout, acceptUploadConsent }),
+    [state, login, register, logout, acceptUploadConsent]
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

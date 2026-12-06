@@ -9,6 +9,7 @@ import type {
   RegisterInput,
   UpdateProjectInput
 } from '@outpaly/shared';
+import { UPLOAD_CONSENT_VERSION } from '@outpaly/shared';
 
 export class ApiRequestError extends Error {
   constructor(
@@ -78,7 +79,8 @@ export const authApi = {
   me: (signal?: AbortSignal) => request<AuthResponse>('/api/auth/me', { signal }),
   login: (body: LoginInput) => request<AuthResponse>('/api/auth/login', { method: 'POST', body }),
   register: (body: RegisterInput) => request<AuthResponse>('/api/auth/register', { method: 'POST', body }),
-  logout: () => request<void>('/api/auth/logout', { method: 'POST' })
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  uploadConsent: () => request<AuthResponse>('/api/auth/upload-consent', { method: 'POST', body: { version: UPLOAD_CONSENT_VERSION } })
 };
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;

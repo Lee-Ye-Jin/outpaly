@@ -9,6 +9,7 @@ import { StorageMeter } from '../../components/StorageMeter.tsx';
 import { ApiRequestError } from '../../services/api.ts';
 import { tracksApi } from '../../services/tracks-api.ts';
 import { trashApi } from '../../services/trash-api.ts';
+import { useUploadConsent } from '../auth/UploadConsent.tsx';
 import { useUploads } from '../editor/useUploads.ts';
 import { RenameDialog } from './RenameDialog.tsx';
 
@@ -32,6 +33,7 @@ export function MusicPage() {
   const [dragging, setDragging] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const { ensureUploadConsent } = useUploadConsent();
 
   const reload = useCallback(async () => {
     try {
@@ -69,8 +71,9 @@ export function MusicPage() {
   }
 
   async function importLink(url: string) {
-    setLinkPending(true);
     setLinkError(null);
+    if (!(await ensureUploadConsent())) return;
+    setLinkPending(true);
     try {
       const { track } = await tracksApi.importUrl({ url });
       setTracks((prev) => (prev ? [track, ...prev] : prev));

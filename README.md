@@ -98,6 +98,7 @@ http://localhost:5173 에서 회원가입 후 대시보드를 쓸 수 있다. �
 **링크로 가져오기** (`POST /api/tracks/import-url`, `modules/tracks/url-import.ts`): 서버가 MP3·WAV 파일 링크에서 받아 업로드와 같은 검사(실제 내용으로 형식·길이)를 거쳐 등록한다. 구글 드라이브·드롭박스 공유 링크는 바로 받는 주소로 바꾼다. 유튜브·음원 서비스 링크는 거절(이용약관·저작권). 내부망 접근 차단(SSRF): http/https·기본 포트만, 호스트를 직접 풀어 공인 IP 만 허용하고 그 IP 로 연결, 리다이렉트마다 다시 검사, 100MB·2분 제한, HTML 거절, 사용자당 동시에 1개
 
 **음원 사용 권리·출처** (`tracks.rights` / `source_url` / `credit`, `modules/tracks/link-info.ts`): 곡마다 사용 권리(확인 안 함 / 권리 보유 / 라이선스 / CC0 / CC BY / CC BY-SA / CC BY-NC), 원곡 링크, 출처 표시 문구를 기록한다. 법적 판단이 아니라 실수를 줄이는 기록. MP4 화면은 권리 미확인·비상업(NC) 곡을 경고하고(막지는 않음), 출처 표시가 필요한 곡의 유튜브 설명란 문구를 만든다 (`creditsText`). `POST /api/tracks/lookup-link` 는 유튜브·스포티파이 링크에서 공개 oEmbed 로 **제목·채널만** 읽는다 (고정된 oEmbed 주소에만 요청, API 키 불필요). 음원·영상은 받지 않는다 — 두 서비스 모두 약관상 추출·영상 동기화를 금지한다
+**업로드 권리 동의** (`users.upload_consent_version` / `upload_consent_at`, `POST /api/auth/upload-consent`): 음원·이미지·영상을 처음 올리기 전에 한 번 동의를 받는다 (`UPLOAD_CONSENT_ITEMS`). 동의 전에는 서버가 업로드 주소 발급(`/api/tracks/upload-url`, `/api/assets/upload-url`)과 링크 가져오기를 403 `UPLOAD_CONSENT_REQUIRED` 로 막는다. 문구를 바꾸면 `UPLOAD_CONSENT_VERSION` 을 올려 다시 받는다
 
 **곡별 배경**: 곡 설정 탭의 "이 곡만 다른 배경"으로 곡마다 배경(이미지·위치·확대·어둡게)을 따로 둔다 (`project_tracks.background`, 없으면 프로젝트 배경). 미리보기는 재생 중이거나 고른 곡의 배경을, 렌더러는 각 곡 화면에 그 곡의 배경을 그린다. 곡 배경으로 쓰는 이미지도 휴지통 규칙에서 "사용 중"이다.
 

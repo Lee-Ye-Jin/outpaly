@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { IMAGE_ACCEPT_ATTR, defaultAlbumArtLayer, defaultLyricsLayer, type ProjectSettings, type TextAlign } from '@outpaly/shared';
 import { ApiRequestError } from '../../services/api.ts';
 import { assetsApi, uploadImage } from '../../services/assets-api.ts';
+import { useUploadConsent } from '../auth/UploadConsent.tsx';
 import { ImageLibraryDialog } from './BackgroundSection.tsx';
 import { ColorInput, FontSelect, Range, Section, Segmented, Toggle } from './controls.tsx';
 
@@ -26,10 +27,12 @@ export function AlbumArtSection({ settings: s, update }: { settings: ProjectSett
   const [error, setError] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const shownId = art.assetId ?? s.background.assetId;
+  const { ensureUploadConsent } = useUploadConsent();
 
   async function onFile(file: File | undefined) {
     if (!file) return;
     setError(null);
+    if (!(await ensureUploadConsent())) return;
     setUploading(0);
     try {
       const asset = await uploadImage(file, setUploading);

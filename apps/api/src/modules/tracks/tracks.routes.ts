@@ -31,7 +31,7 @@ import { prisma } from '../../lib/prisma.ts';
 import { storage, trackKeyPrefix } from '../../lib/storage/index.ts';
 import { isUuid, parseBody } from '../../lib/validate.ts';
 import { HttpError } from '../../middleware/error.ts';
-import { currentUser, requireAuth } from '../../middleware/auth.ts';
+import { assertUploadConsent, currentUser, requireAuth } from '../../middleware/auth.ts';
 import { analyzeAudio, UnsupportedAudioError } from './audio.ts';
 import { toTrackDto } from './dto.ts';
 import { trashTrack } from '@outpaly/trash';
@@ -62,6 +62,7 @@ tracksRouter.get('/', async (req, res) => {
 
 tracksRouter.post('/upload-url', async (req, res) => {
   const user = currentUser(req);
+  assertUploadConsent(user);
   const input = parseBody(RequestTrackUploadInput, req.body);
   await assertQuota(user.id, input.sizeBytes);
   const ext = ACCEPTED_AUDIO[input.mimeType][0];
@@ -131,6 +132,7 @@ const importing = new Set<string>();
 
 tracksRouter.post('/import-url', async (req, res) => {
   const user = currentUser(req);
+  assertUploadConsent(user);
   const input = parseBody(ImportTrackUrlInput, req.body);
   if (importing.has(user.id)) throw new HttpError(409, 'IMPORT_IN_PROGRESS', '이미 다른 링크를 가져오고 있어요. 끝난 뒤 다시 시도해 주세요.');
   importing.add(user.id);

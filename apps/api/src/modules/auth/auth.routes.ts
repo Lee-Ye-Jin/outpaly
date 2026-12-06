@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { Prisma } from '@prisma/client';
-import { LoginInput, RegisterInput, type AuthResponse, type AuthUser } from '@outpaly/shared';
+import { LoginInput, RegisterInput, UploadConsentInput, UPLOAD_CONSENT_VERSION, type AuthResponse } from '@outpaly/shared';
 import { env } from '../../config/env.ts';
 import { prisma } from '../../lib/prisma.ts';
 import { parseBody } from '../../lib/validate.ts';
@@ -13,7 +13,8 @@ import {
   createSession,
   destroySession,
   purgeExpiredSessions,
-  setSessionCookie
+  setSessionCookie,
+  toAuthUser
 } from './session.ts';
 
 export const authRouter = Router();
@@ -32,11 +33,6 @@ const authLimiter = rateLimit({
   }
 });
 
-const toAuthUser = (u: { id: string; email: string; displayName: string | null }): AuthUser => ({
-  id: u.id,
-  email: u.email,
-  displayName: u.displayName
-});
 
 authRouter.post('/register', authLimiter, async (req, res) => {
   const input = parseBody(RegisterInput, req.body);
@@ -83,6 +79,18 @@ authRouter.post('/logout', async (req, res) => {
   if (req.sessionToken) await destroySession(req.sessionToken);
   clearSessionCookie(res);
   res.status(204).end();
+});
+
+/** 업로드 권리 동의 (버전·시각을 기록) */
+authRouter.post('/upload-consent', requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  parseBody(UploadConsentInput, req.body);
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { uploadConsentVersion: UPLOAD_CONSENT_VERSION, uploadConsentAt: new Date() }
+  });
+  const body: AuthResponse = { user: toAuthUser(updated) };
+  res.json(body);
 });
 
 authRouter.get('/me', requireAuth, (req, res) => {
