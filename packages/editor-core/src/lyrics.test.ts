@@ -116,6 +116,24 @@ describe('붙여넣기', () => {
   });
 });
 
+describe('구간 배경 유지', () => {
+  const bgA = { ...createDefaultSettings('x', 'lyrics').background, color: '#112233' };
+  it('텍스트로 고쳐도 같은 줄의 배경이 남고 새 줄에는 없다', () => {
+    const old = [{ ...line(1, 'a'), background: bgA }, line(2, 'b')];
+    const r = relinkLyricTimes(old, ['a', 'new', 'b']);
+    expect(r[0]!.background).toEqual(bgA);
+    expect(r[1]!.background).toBeUndefined();
+    expect(r[2]!.background).toBeUndefined();
+  });
+  it('줄을 옮겨도 배경은 시간과 함께 자리에 남고, 시간만 지워도 배경은 남는다', () => {
+    const old = [{ ...line(1, 'a'), background: bgA }, line(2, 'b')];
+    const moved = moveLyricText(old, 0, 1);
+    expect(moved[0]).toMatchObject({ time: 1, text: 'b', background: bgA });
+    expect(moved[1]!.background).toBeUndefined();
+    expect(clearLyricTimesFrom(old, 0)[0]!.background).toEqual(bgA);
+  });
+});
+
 describe('줄 편집', () => {
   it('줄을 옮기면 글자만 옮겨지고 시간은 자리에 남는다', () => {
     const lines = [line(1, 'a'), line(2, 'c'), line(3, 'b')];

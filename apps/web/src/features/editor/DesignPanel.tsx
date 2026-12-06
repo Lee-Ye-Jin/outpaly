@@ -91,6 +91,11 @@ export function DesignPanel({
       </Section>
 
       <BackgroundSection bg={s.background} onChange={bg} />
+      {lyrics && (
+        <p className="-mt-3 text-xs leading-relaxed text-text-3">
+          가사 줄의 … 메뉴에서 ‘이 줄부터 배경 바꾸기’를 누르면 구간마다 다른 배경(이미지·영상)을 쓸 수 있어요.
+        </p>
+      )}
 
       {lyrics && <AlbumArtSection settings={s} update={update} />}
       {lyrics && <LyricsStyleSection settings={s} update={update} />}

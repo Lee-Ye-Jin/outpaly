@@ -56,7 +56,9 @@ async function projectsUsingAsset(db: Db, userId: string, assetId: string, inclu
        AND (p.settings -> 'background' ->> 'assetId' = ${assetId}
             OR p.settings -> 'background' ->> 'videoAssetId' = ${assetId}
             OR p.settings -> 'albumArtLayer' ->> 'assetId' = ${assetId}
-            OR EXISTS (SELECT 1 FROM project_tracks pt WHERE pt.project_id = p.id AND (pt.background ->> 'assetId' = ${assetId} OR pt.background ->> 'videoAssetId' = ${assetId})))
+            OR EXISTS (SELECT 1 FROM project_tracks pt WHERE pt.project_id = p.id AND (pt.background ->> 'assetId' = ${assetId} OR pt.background ->> 'videoAssetId' = ${assetId}))
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.settings -> 'lyricsLayer' -> 'lines') = 'array' THEN p.settings -> 'lyricsLayer' -> 'lines' ELSE '[]'::jsonb END) l
+                        WHERE l -> 'background' ->> 'assetId' = ${assetId} OR l -> 'background' ->> 'videoAssetId' = ${assetId}))
        ${includeTrashed ? Prisma.empty : Prisma.sql`AND p.deleted_at IS NULL`}
      LIMIT 5`;
 }
@@ -83,15 +85,17 @@ export async function restoreProject(db: PrismaClient, userId: string, projectId
       where: { userId, deletedAt: { not: null }, projectTracks: { some: { projectId } } },
       data: { deletedAt: null }
     });
-    // 프로젝트 배경 + 곡별 배경 + 앨범아트 이미지
+    // 프로젝트 배경 + 곡별 배경 + 가사 구간별 배경 + 앨범아트 이미지
     const pts = await tx.projectTrack.findMany({ where: { projectId }, select: { background: true } });
     type Bg = { assetId?: unknown; videoAssetId?: unknown } | null;
-    const settings = project.settings as { background?: Bg; albumArtLayer?: { assetId?: unknown } } | null;
+    const settings = project.settings as { background?: Bg; albumArtLayer?: { assetId?: unknown }; lyricsLayer?: { lines?: { background?: Bg }[] } } | null;
+    const lineBgs = Array.isArray(settings?.lyricsLayer?.lines) ? settings.lyricsLayer.lines : [];
     const ids = [
       settings?.background?.assetId,
       settings?.background?.videoAssetId,
       settings?.albumArtLayer?.assetId,
-      ...pts.flatMap((p) => [(p.background as Bg)?.assetId, (p.background as Bg)?.videoAssetId])
+      ...pts.flatMap((p) => [(p.background as Bg)?.assetId, (p.background as Bg)?.videoAssetId]),
+      ...lineBgs.flatMap((l) => [l?.background?.assetId, l?.background?.videoAssetId])
     ]
       .filter((v): v is string => typeof v === 'string');
     if (ids.length > 0) {

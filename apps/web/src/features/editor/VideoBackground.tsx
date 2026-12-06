@@ -3,9 +3,16 @@
 // 재생 위치: 곡 구간 시작부터 흐른 시간을 영상 길이로 나눈 나머지 (영상은 반복)
 
 import { useEffect, useRef, useState } from 'react';
-import { baseFrame, effectiveBackground, type ProjectDoc } from '@outpaly/shared';
+import { baseFrame, effectiveBackground, lyricsBackgroundLine, type ProjectDoc } from '@outpaly/shared';
 import { computeStarts } from '@outpaly/editor-core';
 import { assetsApi } from '../../services/assets-api.ts';
+
+/** 가사 영상 구간의 영상 기준 시작 시각: 배경을 바꾼 줄의 원곡 시각을 영상 시각으로 (곡 앞부분을 잘랐으면 그만큼 당긴다) */
+function lyricsSectionStart(doc: ProjectDoc, line: number): number {
+  if (line < 0) return 0;
+  const t = doc.lyricsLayer.lines[line]?.time ?? 0;
+  return Math.max(0, t - (doc.tracks[0]?.trimStart ?? 0));
+}
 
 interface Props {
   doc: ProjectDoc;
@@ -20,8 +27,9 @@ export function VideoBackground({ doc, current, time, playing }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(0);
-  // 지금 구간의 시작 시각 (플레이리스트: 곡 시작, 가사 영상: 0)
-  const segStart = doc.kind === 'lyrics' ? 0 : (computeStarts(doc.tracks)[current] ?? 0);
+  // 지금 구간의 시작 시각 (플레이리스트: 곡 시작, 가사 영상: 배경을 바꾼 줄의 영상 시각, 없으면 0). 렌더러도 구간마다 영상을 처음부터 튼다
+  const bgLine = doc.kind === 'lyrics' ? lyricsBackgroundLine(doc, current) : -1;
+  const segStart = doc.kind === 'lyrics' ? lyricsSectionStart(doc, bgLine) : (computeStarts(doc.tracks)[current] ?? 0);
   const local = Math.max(0, time - segStart);
 
   useEffect(() => {
@@ -44,7 +52,7 @@ export function VideoBackground({ doc, current, time, playing }: Props) {
       v.pause();
       if (Math.abs(v.currentTime - target()) > 0.05) v.currentTime = target();
     }
-  }, [playing, bg.videoAssetId, current, playing ? Math.floor(local / 2) : local]);
+  }, [playing, bg.videoAssetId, bgLine, doc.kind === 'lyrics' ? null : current, playing ? Math.floor(local / 2) : local]);
 
   if (!bg.videoAssetId) return null;
   const k = boxW > 0 ? boxW / baseFrame(doc.output).width : 0;

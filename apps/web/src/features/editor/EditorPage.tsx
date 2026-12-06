@@ -236,6 +236,7 @@ function Editor({ project }: { project: ProjectDetail }) {
           <LyricsPanel
             track={docs[0]}
             lines={state.settings.lyricsLayer.lines}
+            projectBackground={state.settings.background}
             onChange={setLyricLines}
             player={player}
             meta={{ title: state.settings.titleLayer.text || state.title, artist: state.settings.titleLayer.subtitle }}

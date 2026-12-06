@@ -172,7 +172,9 @@ export const LyricLine = z.object({
   /** 발음 (원문 바로 아래, 예: 真面目に → 마지메니). 없으면 빈 문자열 */
   pronunciation: z.string().max(200).default(''),
   /** 번역 (맨 아래 작은 글자). 없으면 빈 문자열 */
-  translation: z.string().max(200).default('')
+  translation: z.string().max(200).default(''),
+  /** 이 줄부터 바꿀 배경 (가사 영상 구간별 배경, 뮤비처럼). 없으면 앞 구간 배경을 이어 쓴다. 시간이 없는 줄에서는 쓰지 않는다 */
+  background: BackgroundSettings.nullable().optional()
 });
 export type LyricLine = z.infer<typeof LyricLine>;
 
@@ -300,14 +302,31 @@ type BackgroundDoc = {
   kind?: ProjectKind;
   background: ProjectSettings['background'];
   tracks: readonly { background?: ProjectSettings['background'] | null }[];
+  lyricsLayer?: { lines: readonly { time: number | null; background?: ProjectSettings['background'] | null }[] };
 };
 
 /**
+ * 가사 영상: index 번째 줄이 보일 때의 배경 줄 번호. 그 줄까지(목록 순서) 시간이 있고 배경을 바꾼 마지막 줄.
+ * 없으면 -1 (프로젝트 배경)
+ */
+export function lyricsBackgroundLine(doc: BackgroundDoc, index: number): number {
+  const lines = doc.lyricsLayer?.lines ?? [];
+  for (let i = Math.min(index, lines.length - 1); i >= 0; i--) {
+    const l = lines[i]!;
+    if (l.background && l.time !== null) return i;
+  }
+  return -1;
+}
+
+/**
  * i 번째 곡 화면에 실제로 쓸 배경 (곡 배경 → 프로젝트 배경). 범위 밖이면 프로젝트 배경.
- * 가사 영상은 곡이 하나라 항상 프로젝트 배경 (index 가 곡이 아니라 가사 줄 번호다)
+ * 가사 영상은 index 가 지금 줄 번호: 그 줄까지 바꾼 배경(구간별 배경) → 프로젝트 배경
  */
 export function effectiveBackground(doc: BackgroundDoc, index: number) {
-  if (doc.kind === 'lyrics') return doc.background;
+  if (doc.kind === 'lyrics') {
+    const at = lyricsBackgroundLine(doc, index);
+    return at >= 0 ? doc.lyricsLayer!.lines[at]!.background! : doc.background;
+  }
   return doc.tracks[index]?.background ?? doc.background;
 }
 
@@ -316,9 +335,15 @@ export function albumArtAssetId(doc: { background: ProjectSettings['background']
   return doc.albumArtLayer.assetId ?? doc.background.assetId;
 }
 
-/** 이 문서가 쓰는 배경 영상 id 전부 (프로젝트 + 곡별) */
+/** 곡별 배경(플레이리스트) 또는 구간별 배경(가사 영상) 전부 */
+function sectionBackgrounds(doc: BackgroundDoc): ProjectSettings['background'][] {
+  const list = doc.kind === 'lyrics' ? (doc.lyricsLayer?.lines ?? []).map((l) => l.background) : doc.tracks.map((t) => t.background);
+  return list.filter((b): b is ProjectSettings['background'] => !!b);
+}
+
+/** 이 문서가 쓰는 배경 영상 id 전부 (프로젝트 + 곡별·구간별) */
 export function videoAssetIds(doc: BackgroundDoc): string[] {
-  const ids = [doc.background.videoAssetId, ...(doc.kind === 'lyrics' ? [] : doc.tracks.map((t) => t.background?.videoAssetId ?? null))];
+  const ids = [doc.background.videoAssetId, ...sectionBackgrounds(doc).map((b) => b.videoAssetId)];
   return [...new Set(ids.filter((v): v is string => typeof v === 'string'))];
 }
 
@@ -327,9 +352,8 @@ export function imageAssetIds(doc: BackgroundDoc & { albumArtLayer?: AlbumArtLay
   const ids = [doc.background.assetId];
   if (doc.kind === 'lyrics') {
     if (doc.albumArtLayer?.visible) ids.push(doc.albumArtLayer.assetId);
-  } else {
-    ids.push(...doc.tracks.map((t) => t.background?.assetId ?? null));
   }
+  ids.push(...sectionBackgrounds(doc).map((b) => b.assetId));
   return [...new Set(ids.filter((v): v is string => typeof v === 'string'))];
 }
 

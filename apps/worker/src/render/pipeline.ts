@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createCanvas, loadImage, type Canvas, type Image } from '@napi-rs/canvas';
 import { playedDuration, renderPlan, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
 import { actualWeight, crossfadeFromOpacity, drawFrame, serverFonts, type FrameContext, type FrameLayout } from '@outpaly/render-core';
-import { baseFrame, effectiveBackground, type ProjectDoc, type RenderSnapshot } from '@outpaly/shared';
+import { baseFrame, effectiveBackground, lyricsBackgroundLine, type ProjectDoc, type RenderSnapshot } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
 import { probeDuration, RenderCancelledError, runFfmpeg } from './ffmpeg.ts';
 import { fontFile } from './fonts.ts';
@@ -105,12 +105,23 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
     return { canvas, ctx: canvasCtx(canvas), raw: canvas.getContext('2d'), pending: null as Promise<void> | null };
   });
 
-  // 가사 영상: 바뀌지 않는 층(흐린 배경·앨범아트·제목·진행 막대 바탕)은 한 번만 그려 두고, 프레임마다 가사만 덧그린다
-  let base: Canvas | null = null;
-  if (doc.kind === 'lyrics') {
-    base = createCanvas(width, height);
-    frameLayout = drawFrame(canvasCtx(base), doc, -1, imageOf, serverFonts, null, null, 'static');
-  }
+  // 가사 영상: 바뀌지 않는 층(흐린 배경·앨범아트·제목·진행 막대 바탕)은 구간 배경마다 한 번만 그려 두고, 프레임마다 가사만 덧그린다.
+  // 구간별 배경: 배경을 바꾼 줄 번호(-1 = 프로젝트 배경)로 그려 둔 층을 고른다. 시간 순서라 최근 몇 장만 들고 있으면 된다
+  const lyricsMode = doc.kind === 'lyrics';
+  const bases = new Map<number, Canvas>();
+  const baseOf = (current: number): Canvas => {
+    const at = lyricsBackgroundLine(doc, current);
+    let c = bases.get(at);
+    if (!c) {
+      c = createCanvas(width, height);
+      const drawn = drawFrame(canvasCtx(c), doc, at, imageOf, serverFonts, null, null, 'static');
+      frameLayout ??= drawn;
+      bases.set(at, c);
+      if (bases.size > 3) bases.delete(bases.keys().next().value!);
+    }
+    return c;
+  };
+  if (lyricsMode) baseOf(-1);
   // 플레이리스트: 곡 화면을 한 번 그려 두고, 곡 사이 크로스페이드는 그려 둔 두 화면을 섞기만 한다
   const screens = new Map<number, Canvas>();
   const screenOf = (current: number): Canvas => {
@@ -135,8 +146,8 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
     // 배경 영상이면 그림에 투명한 곳이 있어 앞 프레임이 비치지 않게 지운다
     slot.raw.clearRect(0, 0, width, height);
     const { current, transition } = seg.state;
-    if (base) {
-      g.drawImage(asImage(base), 0, 0, width, height);
+    if (lyricsMode) {
+      g.drawImage(asImage(baseOf(current)), 0, 0, width, height);
       drawFrame(g, doc, current, imageOf, serverFonts, transition, null, 'dynamic');
     } else {
       g.drawImage(asImage(screenOf(current)), 0, 0, width, height);
@@ -214,8 +225,8 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
 
   const videoPath = path.join(ctx.workDir, 'video.mp4');
   // 비주얼라이저는 완성된 오디오를 입력으로 쓰므로 오디오가 끝난 뒤 영상을 만든다 (없으면 둘을 동시에)
-  const withViz = !!doc.visualizerLayer?.visible && !!frameLayout?.visualizer;
-  const videoBg = hasVideo ? videoBase(doc, videoPaths, { width, height, fps, total }, withViz ? 2 : 1) : null;
+  const withViz = !!doc.visualizerLayer?.visible && !!(frameLayout as FrameLayout | null)?.visualizer;
+  const videoBg = hasVideo ? videoBase(doc, videoPaths, { width, height, fps, total }, withViz ? 2 : 1, segments) : null;
   const startVideo = () =>
     runFfmpeg(
       [
@@ -394,6 +405,24 @@ function videoFilter(
   return ['-filter_complex', chain.join(';'), '-map', '[vout]'];
 }
 
+/** 가사 영상의 구간별 배경: 프레임 계획을 따라 배경이 바뀌는 곳에서 나눈다 (합이 정확히 total 이 되게 마지막 구간을 맞춘다) */
+function lyricsSegments(doc: ProjectDoc, plan: readonly { duration: number; state: { current: number } }[], total: number) {
+  const out: { bg: ReturnType<typeof effectiveBackground>; duration: number; at: number }[] = [];
+  for (const p of plan) {
+    const at = lyricsBackgroundLine(doc, p.state.current);
+    const last = out[out.length - 1];
+    if (last && last.at === at) last.duration += p.duration;
+    else out.push({ bg: effectiveBackground(doc, p.state.current), duration: p.duration, at });
+  }
+  if (out.length === 0) return [{ bg: doc.background, duration: total }];
+  let used = 0;
+  out.forEach((s, i) => {
+    s.duration = i === out.length - 1 ? r3(Math.max(0.001, total - used)) : r3(s.duration);
+    used += s.duration;
+  });
+  return out;
+}
+
 /**
  * 배경 영상 바탕 (영상이 들어간 곡이 하나라도 있을 때). 곡 구간마다 그 곡의 배경 영상(없으면 배경색)을 이어 붙인다.
  * - 같은 영상·같은 설정이 이어지는 곡들은 한 구간으로 합쳐 영상이 곡마다 처음부터 다시 시작하지 않게 한다
@@ -405,13 +434,14 @@ function videoBase(
   doc: ProjectDoc,
   videoPaths: Map<string, string>,
   o: { width: number; height: number; fps: number; total: number },
-  firstInput: number
+  firstInput: number,
+  plan: readonly { duration: number; state: { current: number } }[]
 ): { inputs: string[]; chain: string[] } | null {
   const k = o.width / baseFrame(doc.output).width;
   type Seg = { bg: ReturnType<typeof effectiveBackground>; duration: number };
   const raw: Seg[] =
     doc.kind === 'lyrics'
-      ? [{ bg: doc.background, duration: o.total }]
+      ? lyricsSegments(doc, plan, o.total)
       : doc.tracks.map((t, i) => ({ bg: effectiveBackground(doc, i), duration: r3(slotDuration(t)) }));
   if (!raw.some((s) => s.bg.videoAssetId && videoPaths.has(s.bg.videoAssetId))) return null;
   const keyOf = (s: Seg) =>

@@ -240,6 +240,8 @@ export function relinkLyricTimes(oldLines: readonly LyricLine[], newTexts: reado
       out[j]!.time = oldLines[i]!.time;
       out[j]!.pronunciation = oldLines[i]!.pronunciation;
       out[j]!.translation = oldLines[i]!.translation;
+      // 구간 배경은 시간과 함께 남긴다
+      if (oldLines[i]!.background) out[j]!.background = oldLines[i]!.background;
       i++;
       j++;
     } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) i++;
@@ -258,7 +260,8 @@ export function moveLyricText(lines: readonly LyricLine[], from: number, to: num
   const texts = lines.map((l) => ({ text: l.text, pronunciation: l.pronunciation, translation: l.translation }));
   const [moved] = texts.splice(from, 1);
   texts.splice(to, 0, moved!);
-  return lines.map((l, i) => ({ time: l.time, ...texts[i]! }));
+  // 시간과 구간 배경은 자리에 남는다 (l 을 그대로 펼친다)
+  return lines.map((l, i) => ({ ...l, ...texts[i]! }));
 }
 
 /** i 번째 줄부터 끝까지 시간을 지운다 (중간부터 다시 맞출 때) */

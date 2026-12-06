@@ -983,6 +983,73 @@ describe('배경 영상', () => {
     await store.withLocalFile(out.storageKey, async (mp4) => expect(await videoFrameCount(mp4)).toBe(90));
   });
 
+  it('가사 구간별 배경: 배경을 바꾼 줄부터 그 배경(색·영상)이 깔리고, 다음 바뀜까지 이어진다', async () => {
+    const { agent } = await signedInAgent(app);
+    const clip = (await uploadAsset(agent, await makeClip(), 'video/mp4', 'clip.mp4')).body.asset;
+    const created = (await agent.post('/api/projects').send({ title: '구간 배경', kind: 'lyrics' }).expect(201)).body.project;
+    const track = (await uploadTrack(agent, makeWav(4), 'audio/wav', '노래.wav')).body.track;
+    await agent.post(`/api/projects/${created.id}/tracks`).send({ trackIds: [track.id] }).expect(201);
+    const s = created.settings;
+    const bg = { ...s.background, blur: 0, dim: 0, assetId: null, videoAssetId: null };
+    await agent
+      .patch(`/api/projects/${created.id}`)
+      .send({
+        settings: {
+          ...s,
+          background: { ...bg, color: '#000000' },
+          titleLayer: { ...s.titleLayer, visible: false },
+          albumArtLayer: { ...s.albumArtLayer, visible: false },
+          lyricsLayer: {
+            ...s.lyricsLayer,
+            lines: [
+              { time: 0.5, text: '하나' },
+              { time: 1.5, text: '둘', background: { ...bg, color: '#0000FF' } },
+              { time: 2.5, text: '셋', background: { ...bg, color: '#000000', videoAssetId: clip.id } },
+              { time: 3.2, text: '넷' },
+              // 시간이 없는 줄의 배경은 쓰지 않는다
+              { time: null, text: '다섯', background: { ...bg, color: '#FF0000' } }
+            ]
+          }
+        }
+      })
+      .expect(200);
+    // 구간 배경으로 쓰는 영상도 휴지통에 넣을 수 없다
+    expect((await agent.delete(`/api/assets/${clip.id}`)).status).toBe(409);
+
+    const { body } = await agent.post('/api/renders').send({ projectId: created.id }).expect(201);
+    await worker.runOnce();
+    const done = (await agent.get(`/api/renders/${body.render.id}`)).body.render;
+    expect(done.status, done.error).toBe('COMPLETED');
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+    const pixel = async (t: number) => {
+      const png = path.join(os.tmpdir(), `outpaly-section-bg-${process.pid}-${t}.png`);
+      await store.withLocalFile(out.storageKey, (mp4) =>
+        new Promise<void>((resolve, reject) => {
+          const q = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(t), '-i', mp4, '-frames:v', '1', png]);
+          q.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+        })
+      );
+      const img = await loadImage(png);
+      const c = createCanvas(img.width, img.height);
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      await fs.rm(png, { force: true });
+      return [...g.getImageData(40, 40, 1, 1).data.slice(0, 3)] as [number, number, number];
+    };
+    const [r1, g1, b1] = await pixel(1.0); // 프로젝트 배경 (검정)
+    expect(Math.max(r1, g1, b1)).toBeLessThan(40);
+    const [r2, g2, b2] = await pixel(2.0); // 둘째 줄부터 파랑
+    expect(b2).toBeGreaterThan(200);
+    expect(Math.max(r2, g2)).toBeLessThan(60);
+    const [r3, g3, b3] = await pixel(2.8); // 셋째 줄부터 영상 (초록)
+    expect(g3).toBeGreaterThan(200);
+    expect(Math.max(r3, b3)).toBeLessThan(60);
+    const [r4, g4, b4] = await pixel(3.6); // 넷째 줄: 배경을 안 바꿨으니 영상이 이어진다 (다섯째 줄 빨강은 쓰지 않음)
+    expect(g4).toBeGreaterThan(200);
+    expect(Math.max(r4, b4)).toBeLessThan(60);
+    await store.withLocalFile(out.storageKey, async (mp4) => expect(await videoFrameCount(mp4)).toBe(120));
+  });
+
   it('영상이 아닌 파일·너무 긴 영상은 이유와 함께 400', async () => {
     const { agent } = await signedInAgent(app);
     const bad = await uploadAsset(agent, Buffer.from('not a video at all'), 'video/mp4', 'fake.mp4');

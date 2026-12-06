@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type R
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AUDIO_ACCEPT_ATTR, MAX_LYRIC_LINES, type LyricLine, type ProjectTrackDoc } from '@outpaly/shared';
+import { AUDIO_ACCEPT_ATTR, MAX_LYRIC_LINES, effectiveBackground, type LyricLine, type ProjectSettings, type ProjectTrackDoc } from '@outpaly/shared';
 import {
   activeLyricIndex,
   clearLyricTimesFrom,
@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../../components/Dialog.tsx';
 import { ApiRequestError } from '../../services/api.ts';
 import { lyricsApi } from '../../services/lyrics-api.ts';
 import { restrictToVerticalAxis } from './dnd-modifiers.ts';
+import { SectionBackgroundDialog } from './SectionBackgroundDialog.tsx';
 import type { UploadItem } from './useUploads.ts';
 
 interface Player {
@@ -40,6 +41,8 @@ interface Player {
 interface Props {
   track: ProjectTrackDoc | undefined;
   lines: LyricLine[];
+  /** 프로젝트 배경 (구간 배경을 처음 만들 때 지금 쓰는 배경을 복사한다) */
+  projectBackground: ProjectSettings['background'];
   onChange: (lines: LyricLine[]) => void;
   player: Player;
   /** .lrc 저장 파일 이름·[ti:][ar:] */
@@ -78,6 +81,8 @@ export function LyricsPanel(p: Props) {
   // 발음·번역 칸: 하나라도 있으면 처음부터 보인다
   const [showTr, setShowTr] = useState(() => p.lines.some((l) => l.translation || l.pronunciation));
   const [pendingImport, setPendingImport] = useState<LyricLine[] | null>(null);
+  // 구간 배경 편집 창 (편집 중인 줄 id)
+  const [bgEditId, setBgEditId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -135,6 +140,8 @@ export function LyricsPanel(p: Props) {
   /** 지금 미리보기에 떠 있는 줄 (영상과 같은 계산) */
   const onScreen = activeLyricIndex(p.lines, p.player.time + trimStart);
   const selectedIndex = selectedId ? ids.current.indexOf(selectedId) : -1;
+  const bgEditIndex = bgEditId ? ids.current.indexOf(bgEditId) : -1;
+  const bgEditLine = bgEditIndex >= 0 ? p.lines[bgEditIndex] : undefined;
   const focusRow = sync ?? (p.player.playing ? onScreen : -1);
 
   // 재생 중인 줄(싱크 중이면 다음에 탭할 줄)이 목록에서 보이게
@@ -332,6 +339,16 @@ export function LyricsPanel(p: Props) {
     },
     clear: (i) => setLine(i, { time: null }),
     clearFrom: (i) => change(clearLyricTimesFrom(p.lines, i)),
+    bgStart: (i) => {
+      const current = effectiveBackground(
+        { kind: 'lyrics', background: p.projectBackground, tracks: [], lyricsLayer: { lines: p.lines } },
+        i
+      );
+      setLine(i, { background: { ...current } });
+      setBgEditId(ids.current[i] ?? null);
+    },
+    bgEdit: (i) => setBgEditId(ids.current[i] ?? null),
+    bgClear: (i) => setLine(i, { background: null }),
     syncFrom: (i) => startSync(i),
     insertBefore: (i) => insertAt(i),
     insertAfter: (i) => insertAt(i + 1),
@@ -531,6 +548,19 @@ export function LyricsPanel(p: Props) {
           setTextOpen(false);
         }}
       />
+      <SectionBackgroundDialog
+        line={bgEditLine?.background ? bgEditLine : null}
+        number={bgEditIndex + 1}
+        onChange={(patch) => {
+          const cur = p.lines[bgEditIndex]?.background;
+          if (cur) setLine(bgEditIndex, { background: { ...cur, ...patch } }, `bg-${bgEditId}`);
+        }}
+        onClear={() => {
+          lineActions.bgClear(bgEditIndex);
+          setBgEditId(null);
+        }}
+        onClose={() => setBgEditId(null)}
+      />
       <ConfirmDialog
         open={pendingImport !== null}
         title="가사를 바꿀까요?"
@@ -581,7 +611,10 @@ function IconToolButton(props: { label: string; disabled: boolean; onClick: () =
   );
 }
 
-type LineActions = Record<'setNow' | 'clear' | 'clearFrom' | 'syncFrom' | 'insertBefore' | 'insertAfter' | 'play', (i: number) => void> & {
+type LineActions = Record<
+  'setNow' | 'clear' | 'clearFrom' | 'syncFrom' | 'insertBefore' | 'insertAfter' | 'play' | 'bgStart' | 'bgEdit' | 'bgClear',
+  (i: number) => void
+> & {
   nudge: (i: number, d: number) => void;
 };
 
@@ -670,6 +703,24 @@ function LyricRow(props: {
           onChange={(e) => props.onText(e.target.value)}
           className="min-h-10 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] lg:min-h-8 outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent"
         />
+        {props.line.background && (
+          <button
+            type="button"
+            onClick={() => a.bgEdit(i)}
+            aria-label={`${n}번 줄부터 바뀌는 배경 편집`}
+            title={hasTime ? '이 줄부터 배경이 바뀌어요. 눌러서 편집' : '싱크를 맞춰야 이 줄에서 배경이 바뀌어요.'}
+            className={`flex min-h-10 shrink-0 items-center gap-0.5 rounded px-1 text-[10px] font-semibold lg:min-h-6 ${
+              hasTime ? 'bg-line-strong text-text' : 'border border-warn/50 text-warn'
+            }`}
+          >
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="9" cy="9" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
+            배경
+          </button>
+        )}
         {props.status && (
           <span
             className={`shrink-0 rounded px-1 text-[10px] font-semibold ${props.status === 'next' ? 'bg-accent text-accent-ink' : 'bg-line-strong text-text'}`}
@@ -748,6 +799,23 @@ function LyricRow(props: {
             <RowButton onClick={props.onRemove} danger>
               줄 지우기
             </RowButton>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {props.line.background ? (
+              <>
+                <RowButton onClick={() => a.bgEdit(i)} title="이 줄부터 바뀌는 배경 고치기">
+                  배경 편집
+                </RowButton>
+                <RowButton onClick={() => a.bgClear(i)} title="이 줄에서 배경이 바뀌지 않게 하기">
+                  배경 바꾸기 해제
+                </RowButton>
+              </>
+            ) : (
+              <RowButton onClick={() => a.bgStart(i)} title="이 줄부터 다른 배경(이미지·영상)을 써요">
+                이 줄부터 배경 바꾸기
+              </RowButton>
+            )}
+            {props.line.background && !hasTime && <span className="text-[11px] text-warn">싱크를 맞춰야 이 줄에서 배경이 바뀌어요.</span>}
           </div>
         </div>
       )}
