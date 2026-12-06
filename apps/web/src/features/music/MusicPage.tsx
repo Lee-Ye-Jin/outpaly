@@ -10,7 +10,6 @@ import { ApiRequestError } from '../../services/api.ts';
 import { tracksApi } from '../../services/tracks-api.ts';
 import { trashApi } from '../../services/trash-api.ts';
 import { useUploads } from '../editor/useUploads.ts';
-import { LibraryDialog } from './LibraryDialog.tsx';
 import { RenameDialog } from './RenameDialog.tsx';
 
 const messageOf = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : fallback);
@@ -30,7 +29,6 @@ export function MusicPage() {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkPending, setLinkPending] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
-  const [libraryOpen, setLibraryOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -161,9 +159,6 @@ export function MusicPage() {
           <p className="hidden text-sm text-text-2 sm:block">또는 파일을 여기로 끌어다 놓으세요 (MP3·WAV, 여러 곡 가능)</p>
           <button type="button" onClick={() => { setLinkError(null); setLinkOpen(true); }} className="min-h-11 rounded-lg px-4 text-sm font-semibold text-accent hover:bg-panel-2">
             링크로 가져오기
-          </button>
-          <button type="button" onClick={() => setLibraryOpen(true)} className="min-h-11 rounded-lg px-4 text-sm font-semibold text-accent hover:bg-panel-2">
-            무료 음원 찾기
           </button>
           <p className="max-w-md text-xs leading-relaxed text-text-3">
             폰에서는 &lsquo;파일&rsquo; 앱에 있는 MP3·WAV 를 고르면 돼요. Apple Music·멜론 같은 스트리밍 앱의 곡은 복제 방지가 걸려 있어서 올릴 수 없어요.
@@ -323,15 +318,6 @@ export function MusicPage() {
         error={linkError}
         onSubmit={(v) => void importLink(v)}
         onClose={() => !linkPending && setLinkOpen(false)}
-      />
-      <LibraryDialog
-        open={libraryOpen}
-        onClose={() => setLibraryOpen(false)}
-        onImported={(track) => {
-          setTracks((prev) => (prev ? [track, ...prev] : prev));
-          setNotice(`추가했어요: ${track.title}`);
-          void trashApi.usage().then((u) => setUsage(u.storage), () => undefined);
-        }}
       />
       <RenameDialog
         track={renaming}

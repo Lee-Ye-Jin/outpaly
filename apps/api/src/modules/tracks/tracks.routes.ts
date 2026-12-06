@@ -10,6 +10,9 @@
 //   DELETE /:id      → 휴지통으로 (프로젝트에서 쓰는 중이면 409)
 
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { Router } from 'express';
 import {
   ACCEPTED_AUDIO,
@@ -35,8 +38,7 @@ import { trashTrack } from '@outpaly/trash';
 import { assertQuota } from '../../lib/quota.ts';
 import { toHttpError } from '../trash/trash.routes.ts';
 import { LinkInfoError, lookupMusicLink } from './link-info.ts';
-import { directDownloadUrl } from './url-import.ts';
-import { importTrackFromUrl } from './import.ts';
+import { directDownloadUrl, downloadToFile, UrlImportError } from './url-import.ts';
 
 export const tracksRouter = Router();
 tracksRouter.use(requireAuth);
@@ -124,12 +126,52 @@ tracksRouter.post('/complete', async (req, res) => {
   res.status(201).json(body);
 });
 
+/** 사용자당 동시에 하나만 (서버가 대신 내려받는 일이라 여러 개를 한꺼번에 걸지 못하게) */
+const importing = new Set<string>();
+
 tracksRouter.post('/import-url', async (req, res) => {
   const user = currentUser(req);
   const input = parseBody(ImportTrackUrlInput, req.body);
-  const track = await importTrackFromUrl(user.id, () => directDownloadUrl(input.url), { fallbackTitle: '가져온 곡' });
-  const body: TrackResponse = { track: toTrackDto(track) };
-  res.status(201).json(body);
+  if (importing.has(user.id)) throw new HttpError(409, 'IMPORT_IN_PROGRESS', '이미 다른 링크를 가져오고 있어요. 끝난 뒤 다시 시도해 주세요.');
+  importing.add(user.id);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'outpaly-import-'));
+  try {
+    const file = path.join(dir, 'download');
+    let got;
+    try {
+      got = await downloadToFile(directDownloadUrl(input.url), file, { maxBytes: MAX_TRACK_BYTES });
+    } catch (e) {
+      if (e instanceof UrlImportError) throw new HttpError(400, 'IMPORT_FAILED', e.message, 'url');
+      throw e;
+    }
+    await assertQuota(user.id, got.size);
+    // 업로드와 같은 검사: 실제 내용으로 형식·길이·태그를 읽는다
+    let info;
+    try {
+      info = await analyzeAudio(file);
+    } catch (e) {
+      if (e instanceof UnsupportedAudioError) throw new HttpError(400, 'UNSUPPORTED_AUDIO', e.message, 'url');
+      throw e;
+    }
+    const key = `${trackKeyPrefix(user.id)}${randomUUID()}${ACCEPTED_AUDIO[info.mimeType][0]}`;
+    await storage.putFile(file, key, info.mimeType);
+    const track = await prisma.track.create({
+      data: {
+        userId: user.id,
+        title: info.title ?? titleFromFilename(got.filename ?? '가져온 곡'),
+        artist: info.artist,
+        storageKey: key,
+        mimeType: info.mimeType,
+        sizeBytes: BigInt(got.size),
+        duration: info.duration
+      }
+    });
+    const body: TrackResponse = { track: toTrackDto(track) };
+    res.status(201).json(body);
+  } finally {
+    importing.delete(user.id);
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });
 
 tracksRouter.post('/lookup-link', async (req, res) => {

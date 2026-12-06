@@ -94,7 +94,7 @@ export function rightsWarnings(tracks: Pick<TrackDto, 'rights'>[]) {
     nonCommercial: tracks.filter((t) => t.rights === 'CC_BY_NC').length
   };
 }
-const CC_NAME: Partial<Record<TrackRights, string>> = { CC_BY: 'CC BY', CC_BY_SA: 'CC BY-SA', CC_BY_NC: 'CC BY-NC' };
+const CC_NAME: Partial<Record<TrackRights, string>> = { CC_BY: 'CC BY 4.0', CC_BY_SA: 'CC BY-SA 4.0', CC_BY_NC: 'CC BY-NC 4.0' };
 /** 유튜브 설명란에 붙여 넣을 출처 표시. 표시할 곡이 없으면 빈 문자열 */
 export function creditsText(tracks: Pick<TrackDto, 'title' | 'artist' | 'rights' | 'sourceUrl' | 'credit'>[]): string {
   const seen = new Set<string>();
@@ -262,39 +262,3 @@ export function titleFromFilename(filename: string): string {
   const base = filename.replace(/\.[^.]+$/, '').replace(/^\d{1,3}[\s._-]+/, '').replace(/_/g, ' ').trim();
   return (base || filename).slice(0, 200);
 }
-
-// ---------- 무료 음원 라이브러리 (Jamendo, CC 라이선스) ----------
-// 공식 API 로 검색하고, 다운로드가 허용된 곡만 내 음악에 가져온다. 변형 금지(ND) 곡은 영상에 입힐 수 없어서 빼고 보여 준다.
-
-export const LibrarySearchInput = z.object({
-  q: z.string().trim().max(100, { error: '검색어가 너무 길어요.' }).default(''),
-  page: z.coerce.number().int().min(1).max(20).default(1)
-});
-export type LibrarySearchInput = z.input<typeof LibrarySearchInput>;
-
-export interface LibraryTrack {
-  /** 라이브러리의 곡 id */
-  id: string;
-  title: string;
-  artist: string;
-  /** 초 */
-  duration: number;
-  rights: TrackRights;
-  /** 예: CC BY-SA 3.0 */
-  licenseName: string;
-  licenseUrl: string;
-  /** 곡 페이지 (출처) */
-  shareUrl: string;
-  imageUrl: string | null;
-  /** 미리 듣기 (브라우저가 라이브러리에서 직접 재생) */
-  previewUrl: string;
-}
-export interface LibrarySearchResponse {
-  tracks: LibraryTrack[];
-  hasMore: boolean;
-}
-
-export const ImportLibraryTrackInput = z.object({
-  id: z.string({ error: '곡을 골라 주세요.' }).regex(/^\d{1,12}$/, { error: '곡 id 형식이 올바르지 않아요.' })
-});
-export type ImportLibraryTrackInput = z.input<typeof ImportLibraryTrackInput>;
