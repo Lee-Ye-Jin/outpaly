@@ -199,7 +199,7 @@ function SortableTrack(p: { track: ProjectTrackDoc; index: number; selected: boo
         ref={setActivatorNodeRef}
         type="button"
         aria-label={`${p.index + 1}번 ${t.displayTitle} 순서 바꾸기`}
-        className="flex h-12 w-7 shrink-0 cursor-grab items-center justify-center touch-none active:cursor-grabbing"
+        className="flex h-12 w-10 shrink-0 cursor-grab lg:w-7 items-center justify-center touch-none active:cursor-grabbing"
         {...attributes}
         {...listeners}
       >

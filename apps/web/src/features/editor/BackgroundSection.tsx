@@ -45,7 +45,7 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
                 aria-label={`배경 ${p.name}`}
                 aria-pressed={on}
                 onClick={() => onChange({ assetId: null, color: p.color })}
-                className={`size-9 rounded-lg border-2 ${on ? 'border-accent' : 'border-line-strong hover:border-text-3'}`}
+                className={`size-10 rounded-lg lg:size-9 border-2 ${on ? 'border-accent' : 'border-line-strong hover:border-text-3'}`}
                 style={{ background: p.color }}
               />
             );

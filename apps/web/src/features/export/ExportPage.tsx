@@ -97,7 +97,7 @@ export function ExportPage() {
         <p role="alert" className="text-warn">
           {loadError}
         </p>
-        <Link to="/" className="text-accent hover:underline">
+        <Link to="/projects" className="text-accent hover:underline">
           내 프로젝트로 가기
         </Link>
       </main>
@@ -120,7 +120,7 @@ export function ExportPage() {
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-5">
-        <Link to="/" className="flex min-h-11 items-center" aria-label="내 프로젝트로 돌아가기">
+        <Link to="/projects" className="flex min-h-11 min-w-11 items-center" aria-label="내 프로젝트로 돌아가기">
           <Logo />
         </Link>
         <span className="text-text-3" aria-hidden>

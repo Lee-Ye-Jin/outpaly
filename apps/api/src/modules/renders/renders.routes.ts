@@ -1,5 +1,6 @@
 // 렌더링 API
 //   POST /api/renders                  렌더 요청 (프로젝트 스냅샷을 찍어 대기열에 넣는다)
+//   GET  /api/renders                  내 렌더 기록 (모든 프로젝트, 최신순, ?limit=1~50)
 //   GET  /api/renders/:id              진행 상황
 //   POST /api/renders/:id/cancel       취소
 //   GET  /api/renders/:id/download     완성 MP4 다운로드
@@ -19,6 +20,8 @@ import {
   type RenderJobDto,
   type RenderJobListResponse,
   type RenderJobResponse,
+  type RenderListItemDto,
+  type RenderListResponse,
   type RenderSnapshot
 } from '@outpaly/shared';
 import { prisma } from '../../lib/prisma.ts';
@@ -139,6 +142,22 @@ rendersRouter.post('/', async (req, res) => {
   }
   const body: RenderJobResponse = { render: toRenderDto(result.created) };
   res.status(201).json(body);
+});
+
+/** 홈 화면용: 프로젝트와 상관없이 내 최근 렌더 작업. 지운(휴지통) 프로젝트의 것은 뺀다 */
+rendersRouter.get('/', async (req, res) => {
+  const user = currentUser(req);
+  const raw = Number(req.query.limit ?? 10);
+  const limit = Number.isFinite(raw) ? Math.min(50, Math.max(1, Math.trunc(raw))) : 10;
+  const jobs = await prisma.renderJob.findMany({
+    where: { userId: user.id, project: { deletedAt: null } },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+    include: { ...withOutput, project: { select: { title: true } } }
+  });
+  const renders: RenderListItemDto[] = jobs.map((j) => ({ ...toRenderDto(j), projectTitle: j.project.title }));
+  const body: RenderListResponse = { renders };
+  res.json(body);
 });
 
 rendersRouter.get('/:id', async (req, res) => {

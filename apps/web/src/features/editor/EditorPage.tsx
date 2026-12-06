@@ -76,7 +76,7 @@ export function EditorPage() {
         </p>
       )}
       {load.kind !== 'loading' && (
-        <Link to="/" className="text-accent hover:underline">
+        <Link to="/projects" className="text-accent hover:underline">
           내 프로젝트로 가기
         </Link>
       )}
@@ -468,7 +468,7 @@ function TopBar({
   const err = titleError(state);
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-5">
-      <Link to="/" className="flex min-h-11 items-center" aria-label="내 프로젝트로 돌아가기">
+      <Link to="/projects" className="flex min-h-11 min-w-11 items-center" aria-label="내 프로젝트로 돌아가기">
         <Logo compact />
       </Link>
       <span className="hidden text-text-3 sm:inline" aria-hidden>

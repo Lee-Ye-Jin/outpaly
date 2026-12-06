@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { CreateProjectInput, DEFAULT_PROJECT_TITLE, type ProjectKind, type ProjectSummary } from '@outpaly/shared';
+import { CreateProjectInput, type ProjectSummary } from '@outpaly/shared';
 import { AppHeader } from '../../components/AppHeader.tsx';
 import { ConfirmDialog, PromptDialog } from '../../components/Dialog.tsx';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { ApiRequestError, projectsApi } from '../../services/api.ts';
+import { useCreateProject } from './useCreateProject.ts';
 import { ProjectCard } from './ProjectCard.tsx';
 import { StorageMeter } from '../../components/StorageMeter.tsx';
 import { trashApi } from '../../services/trash-api.ts';
@@ -24,9 +24,8 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof ApiRequestErro
 
 export function DashboardPage() {
   const { state: auth } = useAuth();
-  const navigate = useNavigate();
+  const { creating, error: createError, create: onCreate } = useCreateProject();
   const [list, setList] = useState<ListState>({ kind: 'loading' });
-  const [creating, setCreating] = useState<ProjectKind | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Pending>({ kind: 'none' });
   const [dialogBusy, setDialogBusy] = useState(false);
@@ -60,18 +59,6 @@ export function DashboardPage() {
     setDialog({ kind: 'none' });
     setDialogError(null);
     setDialogBusy(false);
-  }
-
-  async function onCreate(kind: ProjectKind) {
-    setCreating(kind);
-    setNotice(null);
-    try {
-      const { project } = await projectsApi.create({ title: DEFAULT_PROJECT_TITLE[kind], kind });
-      navigate(`/projects/${project.id}`);
-    } catch (e) {
-      setNotice(messageOf(e, '프로젝트를 만들지 못했어요.'));
-      setCreating(null);
-    }
   }
 
   async function onDuplicate(p: ProjectSummary) {
@@ -153,9 +140,9 @@ export function DashboardPage() {
           </div>
         </div>
 
-        {notice && (
+        {(createError ?? notice) && (
           <p role="alert" className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
-            {notice}
+            {createError ?? notice}
           </p>
         )}
 

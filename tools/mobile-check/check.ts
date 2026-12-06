@@ -70,11 +70,13 @@ async function inspect(page: Page, device: string, label: string, editor: boolea
       (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.getAttribute('title') || el.getAttribute('placeholder') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
     const small: string[] = [];
     for (const el of document.querySelectorAll('button, a[href], input, select, textarea, [role=button], [role=tab], [role=radio]')) {
-      const r = el.getBoundingClientRect();
+      // 라벨 안의 체크박스는 라벨 줄 전체가 누르는 자리라서 라벨 크기로 잰다
+      const label = (el as HTMLInputElement).type === 'checkbox' ? el.closest('label') : null;
+      const r = (label ?? el).getBoundingClientRect();
       const cs = getComputedStyle(el);
       if (r.width === 0 || r.height === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;
       if ((el as HTMLInputElement).type === 'hidden') continue;
-      if (r.width < 40) small.push(`${name(el)} <${el.tagName.toLowerCase()}> ${Math.round(r.width)}x${Math.round(r.height)}`);
+      if (r.width < 40 || (label && r.height < 40)) small.push(`${name(el)} <${el.tagName.toLowerCase()}> ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
     const canvas = [...document.querySelectorAll('canvas')].some((c) => {
       const r = c.getBoundingClientRect();
@@ -134,7 +136,8 @@ async function main() {
         await page.goto(url, { waitUntil: 'networkidle' }).catch(() => {});
         reports.push(await inspect(page, t.name, label, editor, errors));
       };
-      await visit('/', '/', false);
+      await visit('/', '/ (홈)', false);
+      await visit('/projects', '/projects', false);
       for (const [id, lbl, lyrics] of [[playlistId, '플레이리스트', false], [lyricsId, '가사', true]] as const) {
         await visit(`/projects/${id}`, `/projects/${lbl}`, true);
         const tabs = lyrics ? ['곡 · 가사', '디자인', '곡 설정'] : ['곡', '디자인', '곡 설정'];

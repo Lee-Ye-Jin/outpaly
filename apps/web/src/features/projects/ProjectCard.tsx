@@ -40,6 +40,8 @@ export function ProjectCard(props: {
   onRename: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** 홈의 "이어서 작업"용: 이름·복제·삭제 버튼 없이 열기만 */
+  compact?: boolean;
 }) {
   const p = props.project;
   const doc = useMemo<ProjectDoc>(() => ({ ...p.settings, title: p.title, tracks: [] }), [p.settings, p.title]);
@@ -71,6 +73,8 @@ export function ProjectCard(props: {
             <RenderBadge render={p.latestRender} />
           </span>
         </Link>
+        {!props.compact && (
+          <>
         <IconButton label={`${p.title} 이름 바꾸기`} onClick={props.onRename}>
           <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
         </IconButton>
@@ -81,6 +85,8 @@ export function ProjectCard(props: {
         <IconButton label={`${p.title} 삭제`} onClick={props.onDelete}>
           <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
         </IconButton>
+          </>
+        )}
       </div>
     </li>
   );

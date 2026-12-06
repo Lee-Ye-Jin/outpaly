@@ -21,7 +21,7 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-/** 로그인한 사용자가 /login, /signup 에 오면 대시보드로 */
+/** 로그인한 사용자가 /login, /signup 에 오면 홈으로 */
 export function GuestOnly() {
   const { state } = useAuth();
   if (state.status === 'loading') return <FullPageSpinner />;

@@ -1,7 +1,15 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, NavLink, useNavigate } from 'react-router';
 import { useAuth } from '../features/auth/AuthContext.tsx';
 import { Logo } from './Logo.tsx';
+
+// end: "/" 는 모든 주소의 앞부분이라 정확히 일치할 때만 켠다
+const NAV = [
+  { to: '/', label: '홈', end: true },
+  { to: '/projects', label: '프로젝트', end: false },
+  { to: '/music', label: '내 음악', end: false },
+  { to: '/trash', label: '휴지통', end: false }
+];
 
 export function AppHeader() {
   const { state, logout } = useAuth();
@@ -16,27 +24,28 @@ export function AppHeader() {
   }
 
   return (
-    <header className="flex flex-wrap items-center gap-3 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-6">
-      <Link to="/" className="flex min-h-11 items-center" aria-label="OutPaly 내 프로젝트">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-6">
+      <Link to="/" className="flex min-h-11 items-center" aria-label="OutPaly 홈">
         <Logo withTagline />
       </Link>
-      <div className="flex-1" />
       {user && (
         <>
-          <Link to="/music" className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm text-text-2 hover:bg-panel-2 hover:text-text">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M9 18V5l12-2v13" />
-              <circle cx="6" cy="18" r="3" />
-              <circle cx="18" cy="16" r="3" />
-            </svg>
-            내 음악
-          </Link>
-          <Link to="/trash" className="flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm text-text-2 hover:bg-panel-2 hover:text-text">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-            </svg>
-            휴지통
-          </Link>
+          {/* 폰에서는 로고 아래 한 줄로 내려가 가로로 밀어 볼 수 있고, 넓은 화면에서는 로고 옆에 놓인다 */}
+          <nav aria-label="주 메뉴" className="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:ml-3 sm:w-auto">
+            {NAV.map((n) => (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                end={n.end}
+                className={({ isActive }) =>
+                  `flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg px-3 text-sm hover:bg-panel-2 hover:text-text ${isActive ? 'bg-panel-2 font-semibold text-text' : 'text-text-2'}`
+                }
+              >
+                {n.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="flex-1" />
           <span className="hidden max-w-[16rem] truncate text-sm text-text-2 sm:inline" title={user.email}>
             {user.displayName ?? user.email}
           </span>

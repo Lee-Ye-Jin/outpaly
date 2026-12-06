@@ -531,7 +531,7 @@ function IconToolButton(props: { label: string; disabled: boolean; onClick: () =
       title={props.label}
       disabled={props.disabled}
       onClick={props.onClick}
-      className="flex size-9 items-center justify-center rounded-lg border border-line-strong text-text-2 hover:bg-panel-2 hover:text-text disabled:opacity-35"
+      className="flex size-10 items-center justify-center rounded-lg border border-line-strong text-text-2 lg:size-9 hover:bg-panel-2 hover:text-text disabled:opacity-35"
     >
       <svg
         width="15"
@@ -607,7 +607,7 @@ function LyricRow(props: {
           aria-label={`${n}번 줄 순서 바꾸기 (시간은 자리에 남아요)`}
           title="끌어서 순서 바꾸기 (가사 글자만 옮겨지고 시간은 자리에 남아요)"
           disabled={props.dragDisabled}
-          className="flex h-10 w-8 shrink-0 cursor-grab lg:h-8 lg:w-5 touch-none items-center justify-center text-text-3 hover:text-text active:cursor-grabbing disabled:cursor-default disabled:opacity-30"
+          className="flex h-10 w-10 shrink-0 cursor-grab lg:h-8 lg:w-5 touch-none items-center justify-center text-text-3 hover:text-text active:cursor-grabbing disabled:cursor-default disabled:opacity-30"
           {...attributes}
           {...listeners}
         >
@@ -1028,10 +1028,10 @@ function SongSlot(p: Props) {
             {p.track.displayArtist || '—'} · {formatTime(playedDuration(p.track))}
           </span>
         </button>
-        <button type="button" onClick={p.onSelectTrack} className="min-h-9 rounded-lg px-2 text-[13px] text-text-2 hover:bg-panel-2 hover:text-text">
+        <button type="button" onClick={p.onSelectTrack} className="min-h-10 min-w-10 rounded-lg px-2 lg:min-h-9 text-[13px] text-text-2 hover:bg-panel-2 hover:text-text">
           곡 설정
         </button>
-        <button type="button" onClick={p.onRemoveTrack} className="min-h-9 rounded-lg px-2 text-[13px] text-text-2 hover:bg-panel-2 hover:text-text">
+        <button type="button" onClick={p.onRemoveTrack} className="min-h-10 min-w-10 rounded-lg px-2 lg:min-h-9 text-[13px] text-text-2 hover:bg-panel-2 hover:text-text">
           빼기
         </button>
       </div>

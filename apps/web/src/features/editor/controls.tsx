@@ -19,7 +19,7 @@ export function Section({ title, children, defaultOpen = true }: { title: string
 
 export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm">
+    <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm lg:min-h-8">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-accent" />
       {label}
     </label>
@@ -100,7 +100,7 @@ export function ColorInput({ label, value, onChange }: { label: string; value: s
           type="color"
           value={value}
           onChange={(e) => onChange(e.target.value.toUpperCase())}
-          className="size-9 cursor-pointer rounded-md border border-line-strong bg-transparent p-0.5"
+          className="size-10 cursor-pointer rounded-md lg:size-9 border border-line-strong bg-transparent p-0.5"
         />
       </span>
     </div>

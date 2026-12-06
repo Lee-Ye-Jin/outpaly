@@ -82,3 +82,11 @@ export interface RenderJobResponse {
 export interface RenderJobListResponse {
   renders: RenderJobDto[];
 }
+
+/** GET /api/renders: 프로젝트 제목이 붙은 렌더 기록 (홈 화면) */
+export interface RenderListItemDto extends RenderJobDto {
+  projectTitle: string;
+}
+export interface RenderListResponse {
+  renders: RenderListItemDto[];
+}
