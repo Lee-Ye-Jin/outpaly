@@ -7,6 +7,7 @@ import { DashboardPage } from './features/projects/DashboardPage.tsx';
 import { DevPage } from './features/status/DevPage.tsx';
 import { EditorPage } from './features/editor/EditorPage.tsx';
 import { ExportPage } from './features/export/ExportPage.tsx';
+import { MusicPage } from './features/music/MusicPage.tsx';
 import { TrashPage } from './features/trash/TrashPage.tsx';
 
 function NotFound() {
@@ -33,6 +34,7 @@ export function App() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/projects/:id" element={<EditorPage />} />
             <Route path="/projects/:id/export" element={<ExportPage />} />
+            <Route path="/music" element={<MusicPage />} />
             <Route path="/trash" element={<TrashPage />} />
           </Route>
           <Route path="/dev" element={<DevPage />} />

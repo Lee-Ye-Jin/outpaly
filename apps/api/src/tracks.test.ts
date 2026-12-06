@@ -217,6 +217,29 @@ describe('다른 사용자 차단', () => {
   });
 });
 
+describe('음악 이름 바꾸기', () => {
+  it('제목·아티스트를 바꾸고(빈 아티스트는 null), 목록에도 반영된다', async () => {
+    const { agent } = await signedInAgent(app);
+    const t = (await uploadTrack(agent, makeWav(2), 'audio/wav', 'a.wav')).body.track;
+    const res = await agent.patch(`/api/tracks/${t.id}`).send({ title: '  새 제목 ', artist: '가수' });
+    expect(res.status).toBe(200);
+    expect(res.body.track).toMatchObject({ id: t.id, title: '새 제목', artist: '가수' });
+    const cleared = await agent.patch(`/api/tracks/${t.id}`).send({ title: '새 제목', artist: null });
+    expect(cleared.body.track.artist).toBeNull();
+    expect((await agent.get('/api/tracks')).body.tracks[0]).toMatchObject({ title: '새 제목', artist: null });
+  });
+
+  it('다른 사용자의 곡은 404, 빈 제목은 400', async () => {
+    const a = await signedInAgent(app, 'a');
+    const b = await signedInAgent(app, 'b');
+    const t = (await uploadTrack(a.agent, makeWav(2), 'audio/wav', 'a.wav')).body.track;
+    expect((await b.agent.patch(`/api/tracks/${t.id}`).send({ title: '가로채기', artist: null })).status).toBe(404);
+    const empty = await a.agent.patch(`/api/tracks/${t.id}`).send({ title: '   ', artist: null });
+    expect(empty.status).toBe(400);
+    expect((await a.agent.get('/api/tracks')).body.tracks[0].title).toBe('a');
+  });
+});
+
 describe('음악 삭제', () => {
   it('프로젝트에서 쓰는 중이면 409, 빼고 나면 휴지통으로 가고, 영구 삭제하면 파일도 지워진다', async () => {
     const { agent } = await signedInAgent(app);

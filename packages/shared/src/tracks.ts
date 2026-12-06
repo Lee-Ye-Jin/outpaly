@@ -58,6 +58,19 @@ export const ImportTrackUrlInput = z.object({
 });
 export type ImportTrackUrlInput = z.input<typeof ImportTrackUrlInput>;
 
+/** 내 음악에서 곡 이름 바꾸기. 프로젝트 곡의 displayTitle 은 건드리지 않고 원본 음원의 제목/아티스트만 바꾼다 */
+export const UpdateTrackInput = z.object({
+  title: z.string({ error: '제목을 입력해 주세요.' }).trim().min(1, { error: '제목을 입력해 주세요.' }).max(200, { error: '제목은 200자 이하로 입력해 주세요.' }),
+  /** 빈 값·null = 아티스트 없음 */
+  artist: z
+    .string()
+    .trim()
+    .max(200, { error: '아티스트는 200자 이하로 입력해 주세요.' })
+    .nullable()
+    .transform((v) => (v ? v : null))
+});
+export type UpdateTrackInput = z.input<typeof UpdateTrackInput>;
+
 // ---------- 응답 ----------
 
 export interface TrackDto {
