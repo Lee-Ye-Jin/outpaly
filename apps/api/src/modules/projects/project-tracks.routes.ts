@@ -152,6 +152,10 @@ projectTracksRouter.patch('/:ptId', async (req, res) => {
     if (bgAsset && !(await tx.asset.findFirst({ where: { id: bgAsset, userId: user.id, deletedAt: null, type: 'IMAGE' } }))) {
       throw new HttpError(400, 'VALIDATION', '배경 이미지를 찾을 수 없어요. 다시 골라 주세요.', 'background.assetId');
     }
+    const bgVideo = input.background?.videoAssetId;
+    if (bgVideo && !(await tx.asset.findFirst({ where: { id: bgVideo, userId: user.id, deletedAt: null, type: 'VIDEO' } }))) {
+      throw new HttpError(400, 'VALIDATION', '배경 영상을 찾을 수 없어요. 다시 골라 주세요.', 'background.videoAssetId');
+    }
 
     await tx.projectTrack.update({
       where: { id: pt.id },

@@ -221,7 +221,10 @@ export function drawFrame<I extends FrameImage>(
     if (typeof images === 'function') return images(id);
     return id === bg.assetId ? images : null; // 한 장만 받았으면 배경 이미지
   };
-  const bgImage = lookup(bg.assetId);
+  // 배경 영상: 이미지 대신. 썸네일은 첫 화면 그림을 받아 그리고, 미리보기·렌더러는 받지 않는다 →
+  // 배경 자리를 투명하게 두면 그 아래에 실제 영상(미리보기 <video>, 렌더러 FFmpeg)이 깔린다
+  const videoBg = !!bg.videoAssetId;
+  const bgImage = videoBg ? lookup(bg.videoAssetId) : lookup(bg.assetId);
   const layout: FrameLayout = {
     title: null,
     tracklist: null,
@@ -254,8 +257,10 @@ export function drawFrame<I extends FrameImage>(
 
   // 배경
   if (drawStatic) {
-    ctx.fillStyle = bg.color;
-    ctx.fillRect(0, 0, W, H);
+    if (!videoBg || bgImage) {
+      ctx.fillStyle = bg.color;
+      ctx.fillRect(0, 0, W, H);
+    }
     if (bgImage) {
       const r = backgroundRect(bgImage, bg, { width: W, height: H });
       if (bg.blur > 0 && 'filter' in ctx) {

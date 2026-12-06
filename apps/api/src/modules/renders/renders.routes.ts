@@ -14,6 +14,7 @@ import {
   CreateRenderInput,
   ProjectSettings,
   imageAssetIds,
+  videoAssetIds,
   createDefaultSettings,
   toProjectTrackDoc,
   type ProjectDoc,
@@ -119,11 +120,19 @@ rendersRouter.post('/', async (req, res) => {
       if (!asset) throw new HttpError(400, 'BACKGROUND_MISSING', '배경·앨범아트 이미지를 찾을 수 없어요. 편집기에서 이미지를 다시 골라 주세요.');
       backgrounds[assetId] = { storageKey: asset.storageKey, mimeType: asset.mimeType };
     }
+    // 배경 영상 (프로젝트 + 곡별)
+    const videos: NonNullable<RenderSnapshot['videos']> = {};
+    for (const assetId of videoAssetIds(doc)) {
+      const asset = await tx.asset.findFirst({ where: { id: assetId, userId: user.id, deletedAt: null, type: 'VIDEO' } });
+      if (!asset) throw new HttpError(400, 'BACKGROUND_MISSING', '배경 영상을 찾을 수 없어요. 편집기에서 영상을 다시 골라 주세요.');
+      videos[assetId] = { storageKey: asset.storageKey, mimeType: asset.mimeType };
+    }
     const snapshot: RenderSnapshot = {
       version: 1,
       doc,
       sources: Object.fromEntries(project.tracks.map((t) => [t.id, { storageKey: t.track.storageKey, mimeType: t.track.mimeType }])),
-      backgrounds
+      backgrounds,
+      videos
     };
 
     const job = await tx.renderJob.create({

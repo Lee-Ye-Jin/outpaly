@@ -123,6 +123,10 @@ projectsRouter.patch('/:id', async (req, res) => {
       [input.settings.background.assetId, 'settings.background.assetId', '배경 이미지를 찾을 수 없어요. 다시 골라 주세요.'],
       [input.settings.albumArtLayer.assetId, 'settings.albumArtLayer.assetId', '앨범아트 이미지를 찾을 수 없어요. 다시 골라 주세요.']
     ];
+    const video = input.settings.background.videoAssetId;
+    if (video && !(await findOwnedAsset(user.id, video, 'VIDEO'))) {
+      throw new HttpError(400, 'VALIDATION', '배경 영상을 찾을 수 없어요. 다시 골라 주세요.', 'settings.background.videoAssetId');
+    }
     for (const [assetId, field, message] of images) {
       if (assetId && !(await findOwnedAsset(user.id, assetId))) throw new HttpError(400, 'VALIDATION', message, field);
     }

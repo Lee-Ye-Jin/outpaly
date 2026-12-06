@@ -7,7 +7,7 @@
 // - 파일은 영구 삭제할 때만 지운다. 어떤 프로젝트(휴지통 포함)나 진행 중인 렌더가 쓰는 파일은 영구 삭제하지 않는다.
 
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { DEFAULT_STORAGE_QUOTA_BYTES, TRASH_RETENTION_DAYS, type StorageUsage } from '@outpaly/shared';
+import { DEFAULT_STORAGE_QUOTA_BYTES, TRASH_RETENTION_DAYS, videoPosterKey, type StorageUsage } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
 
 export class TrashError extends Error {
@@ -54,8 +54,9 @@ async function projectsUsingAsset(db: Db, userId: string, assetId: string, inclu
     SELECT p.title FROM projects p
      WHERE p.user_id = ${userId}::uuid
        AND (p.settings -> 'background' ->> 'assetId' = ${assetId}
+            OR p.settings -> 'background' ->> 'videoAssetId' = ${assetId}
             OR p.settings -> 'albumArtLayer' ->> 'assetId' = ${assetId}
-            OR EXISTS (SELECT 1 FROM project_tracks pt WHERE pt.project_id = p.id AND pt.background ->> 'assetId' = ${assetId}))
+            OR EXISTS (SELECT 1 FROM project_tracks pt WHERE pt.project_id = p.id AND (pt.background ->> 'assetId' = ${assetId} OR pt.background ->> 'videoAssetId' = ${assetId})))
        ${includeTrashed ? Prisma.empty : Prisma.sql`AND p.deleted_at IS NULL`}
      LIMIT 5`;
 }
@@ -84,8 +85,14 @@ export async function restoreProject(db: PrismaClient, userId: string, projectId
     });
     // 프로젝트 배경 + 곡별 배경 + 앨범아트 이미지
     const pts = await tx.projectTrack.findMany({ where: { projectId }, select: { background: true } });
-    const settings = project.settings as { background?: { assetId?: unknown }; albumArtLayer?: { assetId?: unknown } } | null;
-    const ids = [settings?.background?.assetId, settings?.albumArtLayer?.assetId, ...pts.map((p) => (p.background as { assetId?: unknown } | null)?.assetId)]
+    type Bg = { assetId?: unknown; videoAssetId?: unknown } | null;
+    const settings = project.settings as { background?: Bg; albumArtLayer?: { assetId?: unknown } } | null;
+    const ids = [
+      settings?.background?.assetId,
+      settings?.background?.videoAssetId,
+      settings?.albumArtLayer?.assetId,
+      ...pts.flatMap((p) => [(p.background as Bg)?.assetId, (p.background as Bg)?.videoAssetId])
+    ]
       .filter((v): v is string => typeof v === 'string');
     if (ids.length > 0) {
       await tx.asset.updateMany({ where: { id: { in: ids }, userId, deletedAt: { not: null } }, data: { deletedAt: null } });
@@ -150,6 +157,8 @@ export async function purgeAsset(db: PrismaClient, store: FileStore, userId: str
   }
   await db.asset.delete({ where: { id: assetId } });
   await store.delete(asset.storageKey);
+  // 영상이면 첫 화면 그림도
+  if (asset.type === 'VIDEO') await store.delete(videoPosterKey(asset.storageKey)).catch(() => undefined);
 }
 
 /**

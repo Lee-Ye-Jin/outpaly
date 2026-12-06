@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { BACKGROUND_PRESETS, IMAGE_ACCEPT_ATTR, type AssetDto, type ProjectSettings } from '@outpaly/shared';
+import { BACKGROUND_PRESETS, IMAGE_ACCEPT_ATTR, VIDEO_ACCEPT_ATTR, type AssetDto, type ProjectSettings } from '@outpaly/shared';
 import { ApiRequestError } from '../../services/api.ts';
-import { assetsApi, uploadImage } from '../../services/assets-api.ts';
+import { assetsApi, uploadImage, uploadVideo } from '../../services/assets-api.ts';
 import { ColorInput, Range, Section, Segmented } from './controls.tsx';
 
 type Bg = ProjectSettings['background'];
@@ -30,13 +30,34 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
     }
   }
 
+  // 배경 영상: 올린 뒤 서버가 변환하는 동안 "변환 중" 으로 보여 준다
+  const videoRef = useRef<HTMLInputElement>(null);
+  const [videoUpload, setVideoUpload] = useState<{ progress: number; converting: boolean } | null>(null);
+  async function onVideoFile(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setVideoUpload({ progress: 0, converting: false });
+    try {
+      const asset = await uploadVideo(
+        file,
+        (progress) => setVideoUpload({ progress, converting: false }),
+        () => setVideoUpload({ progress: 1, converting: true })
+      );
+      onChange({ videoAssetId: asset.id, zoom: 1, focusX: 0.5, focusY: 0.5 });
+    } catch (e) {
+      setError(messageOf(e, '영상을 올리지 못했어요.'));
+    } finally {
+      setVideoUpload(null);
+    }
+  }
+
   return (
     <Section title="배경">
       <div className="flex flex-col gap-1.5 text-sm">
         <span id="bg-presets">기본 배경</span>
         <div role="group" aria-labelledby="bg-presets" className="flex flex-wrap gap-2">
           {BACKGROUND_PRESETS.map((p) => {
-            const on = !bg.assetId && bg.color.toUpperCase() === p.color.toUpperCase();
+            const on = !bg.assetId && !bg.videoAssetId && bg.color.toUpperCase() === p.color.toUpperCase();
             return (
               <button
                 key={p.color}
@@ -44,7 +65,7 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
                 title={p.name}
                 aria-label={`배경 ${p.name}`}
                 aria-pressed={on}
-                onClick={() => onChange({ assetId: null, color: p.color })}
+                onClick={() => onChange({ assetId: null, videoAssetId: null, color: p.color })}
                 className={`size-10 rounded-lg lg:size-9 border-2 ${on ? 'border-accent' : 'border-line-strong hover:border-text-3'}`}
                 style={{ background: p.color }}
               />
@@ -93,7 +114,53 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
         )}
       </div>
 
-      {bg.assetId && (
+      <div className="flex flex-col gap-2 text-sm">
+        <span>배경 영상 {bg.videoAssetId && bg.assetId ? <span className="text-xs text-text-3">(이미지 대신 영상이 깔려요)</span> : null}</span>
+        {bg.videoAssetId ? (
+          <div className="flex items-center gap-3">
+            <span className="relative h-12 w-20 shrink-0">
+              <img src={assetsApi.posterUrl(bg.videoAssetId)} alt="" className="h-12 w-20 rounded-md bg-panel-2 object-cover" />
+              <span aria-hidden className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] text-white">
+                ▶
+              </span>
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={!!videoUpload}
+                onClick={() => videoRef.current?.click()}
+                className="min-h-9 rounded-lg border border-line-strong px-2.5 text-[13px] hover:bg-panel-2 disabled:opacity-60"
+              >
+                바꾸기
+              </button>
+              <button type="button" onClick={() => onChange({ videoAssetId: null })} className="min-h-9 rounded-lg px-2.5 text-[13px] text-text-2 hover:bg-panel-2">
+                빼기
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={!!videoUpload}
+            onClick={() => videoRef.current?.click()}
+            className="min-h-10 rounded-lg border-[1.5px] border-dashed border-line-strong text-[13px] text-[#C9C8CF] hover:border-text-3 disabled:opacity-60"
+          >
+            영상 올리기 (MP4 · MOV · WebM, 2분 · 200MB)
+          </button>
+        )}
+        <input ref={videoRef} type="file" accept={VIDEO_ACCEPT_ATTR} hidden onChange={(e) => (void onVideoFile(e.target.files?.[0]), (e.target.value = ''))} />
+        {videoUpload && (
+          <div className="flex flex-col gap-1">
+            <div role="progressbar" aria-label="영상 업로드" aria-valuenow={Math.round(videoUpload.progress * 100)} aria-valuemin={0} aria-valuemax={100} className="h-1 overflow-hidden rounded bg-line">
+              <div className={`h-full bg-accent transition-[width] ${videoUpload.converting ? 'animate-pulse' : ''}`} style={{ width: `${videoUpload.progress * 100}%` }} />
+            </div>
+            {videoUpload.converting && <p className="text-xs text-text-3">영상을 변환하는 중이에요 (길이에 따라 수십 초)…</p>}
+          </div>
+        )}
+        <p className="text-xs text-text-3">짧은 클립이 반복 재생돼요. 소리와 촬영 위치 같은 정보는 지우고 저장해요.</p>
+      </div>
+
+      {(bg.assetId || bg.videoAssetId) && (
         <>
           <Segmented
             label="맞추기"
@@ -110,15 +177,16 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
           <Range label="흐리게" value={bg.blur} min={0} max={60} step={1} format={(v) => (v === 0 ? '끔' : `${v}px`)} onChange={(blur) => onChange({ blur })} />
         </>
       )}
-      <ColorInput label={bg.assetId ? '여백 색' : '배경색'} value={bg.color} onChange={(color) => onChange({ color })} />
+      <ColorInput label={bg.assetId || bg.videoAssetId ? '여백 색' : '배경색'} value={bg.color} onChange={(color) => onChange({ color })} />
       <Range label="어둡게" value={bg.dim} min={0} max={0.8} step={0.05} format={pct} onChange={(dim) => onChange({ dim })} />
 
       <ImageLibraryDialog
         open={libraryOpen}
-        currentId={bg.assetId}
+        currentId={bg.videoAssetId ?? bg.assetId}
+        kinds={['IMAGE', 'VIDEO']}
         onClose={() => setLibraryOpen(false)}
         onPick={(a) => {
-          onChange({ assetId: a.id, zoom: 1, focusX: 0.5, focusY: 0.5 });
+          onChange(a.type === 'VIDEO' ? { videoAssetId: a.id, zoom: 1, focusX: 0.5, focusY: 0.5 } : { assetId: a.id, zoom: 1, focusX: 0.5, focusY: 0.5 });
           setLibraryOpen(false);
         }}
       />
@@ -127,7 +195,15 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
 }
 
 /** 내가 올린 이미지에서 고르기. 쓰지 않는 이미지는 여기서 지운다 */
-export function ImageLibraryDialog(props: { open: boolean; currentId: string | null; onClose: () => void; onPick: (a: AssetDto) => void }) {
+export function ImageLibraryDialog(props: {
+  open: boolean;
+  currentId: string | null;
+  /** 보여 줄 종류 (앨범아트는 이미지만, 배경은 이미지·영상) */
+  kinds?: AssetDto['type'][];
+  onClose: () => void;
+  onPick: (a: AssetDto) => void;
+}) {
+  const kinds = props.kinds ?? ['IMAGE'];
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [assets, setAssets] = useState<AssetDto[] | null>(null);
@@ -144,7 +220,7 @@ export function ImageLibraryDialog(props: { open: boolean; currentId: string | n
     const ctrl = new AbortController();
     assetsApi
       .list(ctrl.signal)
-      .then((r) => setAssets(r.assets))
+      .then((r) => setAssets(r.assets.filter((a) => kinds.includes(a.type))))
       .catch((e: unknown) => !ctrl.signal.aborted && setError(messageOf(e, '목록을 불러오지 못했어요.')));
     return () => ctrl.abort();
   }, [props.open]);
@@ -173,7 +249,7 @@ export function ImageLibraryDialog(props: { open: boolean; currentId: string | n
       {props.open && (
         <div className="flex max-h-[80vh] flex-col gap-4 p-6">
           <h2 id={titleId} className="text-lg font-semibold">
-            내 이미지
+            {kinds.includes('VIDEO') ? '내 이미지·영상' : '내 이미지'}
           </h2>
           {error && (
             <p role="alert" className="text-sm text-warn">
@@ -182,12 +258,19 @@ export function ImageLibraryDialog(props: { open: boolean; currentId: string | n
           )}
           <div className="min-h-24 overflow-y-auto">
             {assets === null && !error && <p className="text-sm text-text-3">불러오는 중…</p>}
-            {assets?.length === 0 && <p className="text-sm text-text-3">아직 올린 이미지가 없어요.</p>}
+            {assets?.length === 0 && <p className="text-sm text-text-3">아직 올린 {kinds.includes('VIDEO') ? '이미지·영상이' : '이미지가'} 없어요.</p>}
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
               {assets?.map((a) => (
                 <li key={a.id} className={`overflow-hidden rounded-xl border ${a.id === props.currentId ? 'border-accent' : 'border-line'}`}>
-                  <button type="button" onClick={() => props.onPick(a)} className="block w-full" aria-label={`${a.width}×${a.height} 이미지 고르기`}>
-                    <img src={a.url} alt="" className="aspect-video w-full bg-panel-2 object-cover" loading="lazy" />
+                  <button type="button" onClick={() => props.onPick(a)} className="block w-full" aria-label={`${a.width}×${a.height} ${a.type === 'VIDEO' ? '영상' : '이미지'} 고르기`}>
+                    <span className="relative block">
+                      <img src={a.posterUrl} alt="" className="aspect-video w-full bg-panel-2 object-cover" loading="lazy" />
+                      {a.type === 'VIDEO' && (
+                        <span aria-hidden className="absolute right-1.5 bottom-1.5 rounded bg-black/70 px-1.5 text-[11px] text-white">
+                          ▶ 영상
+                        </span>
+                      )}
+                    </span>
                   </button>
                   <div className="flex items-center gap-1 px-2 py-1 text-xs text-text-2">
                     <span className="flex-1 tabular-nums">

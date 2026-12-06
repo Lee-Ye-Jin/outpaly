@@ -36,6 +36,8 @@ export interface RenderSnapshot {
   sources: Record<string, { storageKey: string; mimeType: string }>;
   /** 그릴 이미지 원본: assets.id → 파일 (프로젝트 배경 + 곡별 배경 + 앨범아트) */
   backgrounds?: Record<string, RenderBackgroundSource>;
+  /** 배경 영상 원본: assets.id → 파일 (H.264 MP4, 소리 없음) */
+  videos?: Record<string, RenderBackgroundSource>;
   /** 예전 형식 (곡별 배경 이전): 프로젝트 배경 하나 */
   background?: RenderBackgroundSource | null;
 }

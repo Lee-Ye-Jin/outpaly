@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import {
   RENDER_STATUS_LABEL,
   isActiveRender,
+  effectiveBackground,
   maxTracksFor,
   toProjectTrackDoc,
   type RenderJobDto,
@@ -23,6 +24,7 @@ import { PromptDialog } from '../../components/Dialog.tsx';
 import { tracksApi } from '../../services/tracks-api.ts';
 import { LyricsPanel } from './LyricsPanel.tsx';
 import { LayoutOverlay } from './LayoutOverlay.tsx';
+import { VideoBackground } from './VideoBackground.tsx';
 import { VisualizerOverlay } from './VisualizerOverlay.tsx';
 import { useActualSizePref, useDevicePixelRatio, usePreviewZoom } from './usePreviewScale.ts';
 import type { FrameLayout } from '@outpaly/render-core';
@@ -205,6 +207,8 @@ function Editor({ project }: { project: ProjectDetail }) {
       : player.index >= 0
         ? player.index
         : selectedIndex;
+  // 지금 화면의 배경이 영상이면 캔버스 바탕을 비워 아래 <video> 가 보이게
+  const hasVideoBg = !!effectiveBackground(previewDoc, highlight).videoAssetId;
 
   return (
     // 넓은 화면: 편집기를 창 높이에 고정하고 양쪽 패널만 각자 스크롤.
@@ -281,10 +285,13 @@ function Editor({ project }: { project: ProjectDetail }) {
                 className="relative"
                 style={actualSize ? { width: state.settings.output.width / dpr } : undefined}
               >
+                {/* 배경 영상: 캔버스 아래에 깔리고, 캔버스는 그 자리를 투명하게 둔다 */}
+                <VideoBackground doc={previewDoc} current={highlight} time={player.time} playing={player.playing} />
                 <ProjectCanvas
+                  liveVideo
                   doc={previewDoc}
                   current={highlight}
-                  className="block w-full rounded-[10px] bg-panel-2 shadow-[0_0_0_1px_var(--color-line)]"
+                  className={`relative block w-full rounded-[10px] shadow-[0_0_0_1px_var(--color-line)] ${hasVideoBg ? '' : 'bg-panel-2'}`}
                   label={`${state.title} 미리보기`}
                   onLayout={setLayout}
                   // 진행 막대: 0.1초 단위로만 다시 그린다

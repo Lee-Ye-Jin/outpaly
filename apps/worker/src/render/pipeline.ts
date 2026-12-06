@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createCanvas, loadImage, type Canvas, type Image } from '@napi-rs/canvas';
 import { playedDuration, renderPlan, slotDuration, timestampsText, totalDuration } from '@outpaly/editor-core';
 import { actualWeight, crossfadeFromOpacity, drawFrame, serverFonts, type FrameContext, type FrameLayout } from '@outpaly/render-core';
-import { baseFrame, type ProjectDoc, type RenderSnapshot } from '@outpaly/shared';
+import { baseFrame, effectiveBackground, type ProjectDoc, type RenderSnapshot } from '@outpaly/shared';
 import type { FileStore } from '@outpaly/storage';
 import { probeDuration, RenderCancelledError, runFfmpeg } from './ffmpeg.ts';
 import { fontFile } from './fonts.ts';
@@ -85,6 +85,13 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
     images.set(assetId, await ctx.store.withLocalFile(storageKey, (p) => loadImage(p)));
   }
   const imageOf = (id: string): Image | null => images.get(id) ?? null;
+  // 배경 영상 원본 (렌더러가 FFmpeg 로 바탕에 깐다. drawFrame 에는 넘기지 않아 그 자리가 투명해진다)
+  const videoPaths = new Map<string, string>();
+  for (const [assetId, { storageKey }] of Object.entries(snapshot.videos ?? {})) {
+    if (!(await ctx.store.stat(storageKey))) throw new RenderInputError('배경 영상 파일을 찾을 수 없어요. 편집기에서 영상을 다시 골라 주세요.');
+    videoPaths.set(assetId, await ctx.store.withLocalFile(storageKey, async (p) => p));
+  }
+  const hasVideo = videoPaths.size > 0;
   const segments = renderPlan(doc, fps);
   let frameLayout: FrameLayout | null = null;
   const canvasCtx = (c: Canvas) => c.getContext('2d') as unknown as FrameContext<Image>;
@@ -95,7 +102,7 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const POOL = 4;
   const pool = Array.from({ length: POOL }, () => {
     const canvas = createCanvas(width, height);
-    return { canvas, ctx: canvasCtx(canvas), pending: null as Promise<void> | null };
+    return { canvas, ctx: canvasCtx(canvas), raw: canvas.getContext('2d'), pending: null as Promise<void> | null };
   });
 
   // 가사 영상: 바뀌지 않는 층(흐린 배경·앨범아트·제목·진행 막대 바탕)은 한 번만 그려 두고, 프레임마다 가사만 덧그린다
@@ -125,6 +132,8 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
     const slot = pool[i % POOL]!;
     if (slot.pending) await slot.pending;
     const g = slot.ctx;
+    // 배경 영상이면 그림에 투명한 곳이 있어 앞 프레임이 비치지 않게 지운다
+    slot.raw.clearRect(0, 0, width, height);
     const { current, transition } = seg.state;
     if (base) {
       g.drawImage(asImage(base), 0, 0, width, height);
@@ -138,8 +147,9 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
         g.restore();
       }
     }
-    const file = path.join(ctx.workDir, `frame_${String(i).padStart(5, '0')}.jpg`);
-    slot.pending = slot.canvas.encode('jpeg', 95).then((buf) => fs.writeFile(file, buf));
+    // 배경 영상이 있으면 투명도를 지키는 PNG (JPEG 는 투명도가 없다), 없으면 빠른 JPEG
+    const file = path.join(ctx.workDir, `frame_${String(i).padStart(5, '0')}.${hasVideo ? 'png' : 'jpg'}`);
+    slot.pending = (hasVideo ? slot.canvas.encode('png') : slot.canvas.encode('jpeg', 95)).then((buf) => fs.writeFile(file, buf));
     frames.push(file);
     report('PREPARING', (i + 1) / segments.length);
   }
@@ -205,6 +215,7 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
   const videoPath = path.join(ctx.workDir, 'video.mp4');
   // 비주얼라이저는 완성된 오디오를 입력으로 쓰므로 오디오가 끝난 뒤 영상을 만든다 (없으면 둘을 동시에)
   const withViz = !!doc.visualizerLayer?.visible && !!frameLayout?.visualizer;
+  const videoBg = hasVideo ? videoBase(doc, videoPaths, { width, height, fps, total }, withViz ? 2 : 1) : null;
   const startVideo = () =>
     runFfmpeg(
       [
@@ -215,8 +226,9 @@ export async function renderSnapshot(snapshot: RenderSnapshot, ctx: PipelineCont
         '-i',
         framesList,
         ...(withViz ? ['-i', audioPath] : []),
+        ...(videoBg?.inputs ?? []),
         // 마지막 화면 늘리기(tpad) + 진행 막대 + 비주얼라이저: videoFilter 참고
-        ...videoFilter(doc, frameLayout, { width, height, fps, total }, withViz),
+        ...videoFilter(doc, frameLayout, { width, height, fps, total }, withViz, videoBg),
         '-r',
         String(fps),
         '-fps_mode',
@@ -301,7 +313,9 @@ function videoFilter(
   doc: ProjectDoc,
   layout: FrameLayout | null,
   o: { width: number; height: number; fps: number; total: number },
-  audioInput: boolean
+  audioInput: boolean,
+  /** 배경 영상 바탕 (videoBase). 있으면 단색 바탕 대신 이것 위에 그림을 겹친다 */
+  base: { inputs: string[]; chain: string[] } | null = null
 ): string[] {
   // 마지막 곡 화면을 영상 끝까지 채운다: concat 은 마지막 그림의 duration 을 영상 길이로 채우지 않아서
   // 영상 트랙이 마지막 곡 시작에서 끝나 버렸다 (6초 영상에 3초 분량 — 2026-11-29 테스트가 잡아낸 버그).
@@ -310,7 +324,7 @@ function videoFilter(
   const pl = doc.progressLayer;
   const bar = pl?.visible && o.total > 0 ? layout?.progressBar : null;
   const viz = audioInput && doc.visualizerLayer?.visible ? layout?.visualizer : null;
-  if (!bar && !viz) return ['-vf', `${pad},format=yuv420p`];
+  if (!bar && !viz && !base) return ['-vf', `${pad},format=yuv420p`];
 
   const k = o.width / baseFrame(doc.output).width;
   const hex = (c: string) => `0x${c.slice(1)}`;
@@ -326,8 +340,9 @@ function videoFilter(
     // 입력(concat)은 그림이 바뀔 때만 프레임이 있어 필터의 t 가 그 사이에 멈춘다. 그래서 30fps 단색 바탕을 주 입력으로 두고
     // 그림을 겹친다 (overlay 는 마지막 그림만 들고 있어 메모리가 일정하다. fps 필터는 긴 정지 화면에서 메모리가 터진다).
     // 전부 YUV 4:2:0 으로 처리한다: RGB 로 겹치면 프레임마다 색 변환을 해서 3배 느리다 (2분 영상 측정: RGB 7배속, YUV 21배속)
-    `color=c=black:s=${o.width}x${o.height}:r=${o.fps},format=yuv420p[cv]`,
-    `[0:v]format=yuv420p[img]`,
+    ...(base ? base.chain : [`color=c=black:s=${o.width}x${o.height}:r=${o.fps},format=yuv420p[cv]`]),
+    // 그림의 투명한 곳(배경 영상 자리)이 비치도록 알파를 지킨다
+    `[0:v]format=yuva420p[img]`,
     `[cv][img]overlay=format=yuv420:eof_action=repeat[v0]`
   ];
   let cur = 'v0';
@@ -377,4 +392,66 @@ function videoFilter(
 
   chain.push(`[${cur}]format=yuv420p[vout]`);
   return ['-filter_complex', chain.join(';'), '-map', '[vout]'];
+}
+
+/**
+ * 배경 영상 바탕 (영상이 들어간 곡이 하나라도 있을 때). 곡 구간마다 그 곡의 배경 영상(없으면 배경색)을 이어 붙인다.
+ * - 같은 영상·같은 설정이 이어지는 곡들은 한 구간으로 합쳐 영상이 곡마다 처음부터 다시 시작하지 않게 한다
+ * - 영상은 끝까지 가면 처음부터 반복 (-stream_loop -1), 구간 길이에서 자른다
+ * - 맞추기·확대·위치는 drawFrame 의 backgroundRect 와 같은 규칙 (cover: 넘치는 쪽을 focus 비율로 자름, contain: 남는 곳을 focus 비율로 채움)
+ * - 흐리게: canvas blur(px) 와 같은 표준편차의 gblur. 어둡게는 drawFrame 이 그림에 반투명 검정으로 이미 칠했다
+ */
+function videoBase(
+  doc: ProjectDoc,
+  videoPaths: Map<string, string>,
+  o: { width: number; height: number; fps: number; total: number },
+  firstInput: number
+): { inputs: string[]; chain: string[] } | null {
+  const k = o.width / baseFrame(doc.output).width;
+  type Seg = { bg: ReturnType<typeof effectiveBackground>; duration: number };
+  const raw: Seg[] =
+    doc.kind === 'lyrics'
+      ? [{ bg: doc.background, duration: o.total }]
+      : doc.tracks.map((t, i) => ({ bg: effectiveBackground(doc, i), duration: r3(slotDuration(t)) }));
+  if (!raw.some((s) => s.bg.videoAssetId && videoPaths.has(s.bg.videoAssetId))) return null;
+  const keyOf = (s: Seg) =>
+    s.bg.videoAssetId && videoPaths.has(s.bg.videoAssetId)
+      ? JSON.stringify([s.bg.videoAssetId, s.bg.fit, s.bg.zoom, s.bg.focusX, s.bg.focusY, s.bg.blur, s.bg.color])
+      : `color:${s.bg.color}`;
+  const segs: Seg[] = [];
+  for (const s of raw) {
+    const prev = segs[segs.length - 1];
+    if (prev && keyOf(prev) === keyOf(s)) prev.duration = r3(prev.duration + s.duration);
+    else segs.push({ ...s });
+  }
+
+  const inputs: string[] = [];
+  const chain: string[] = [];
+  const hex = (c: string) => `0x${c.slice(1)}`;
+  const even = (n: number) => Math.max(2, 2 * Math.round(n / 2));
+  segs.forEach((s, i) => {
+    const d = s.duration.toFixed(3);
+    const path = s.bg.videoAssetId ? videoPaths.get(s.bg.videoAssetId) : undefined;
+    if (!path) {
+      chain.push(`color=c=${hex(s.bg.color)}:s=${o.width}x${o.height}:r=${o.fps}:d=${d},format=yuv420p,setsar=1[bg${i}]`);
+      return;
+    }
+    const idx = firstInput + inputs.filter((a) => a === '-i').length;
+    inputs.push('-stream_loop', '-1', '-i', path);
+    const bw = even(o.width * s.bg.zoom);
+    const bh = even(o.height * s.bg.zoom);
+    const fit = s.bg.fit === 'cover' ? 'increase' : 'decrease';
+    const f = [
+      'setpts=PTS-STARTPTS',
+      `fps=${o.fps}`,
+      `scale=${bw}:${bh}:force_original_aspect_ratio=${fit}:force_divisible_by=2`,
+      `crop=w='min(iw,${o.width})':h='min(ih,${o.height})':x='(iw-ow)*${s.bg.focusX}':y='(ih-oh)*${s.bg.focusY}'`,
+      `pad=${o.width}:${o.height}:x='(ow-iw)*${s.bg.focusX}':y='(oh-ih)*${s.bg.focusY}':color=${hex(s.bg.color)}`
+    ];
+    if (s.bg.blur > 0) f.push(`gblur=sigma=${(s.bg.blur * k).toFixed(2)}`);
+    f.push(`trim=duration=${d}`, 'setpts=PTS-STARTPTS', 'format=yuv420p', 'setsar=1');
+    chain.push(`[${idx}:v]${f.join(',')}[bg${i}]`);
+  });
+  chain.push(`${segs.map((_, i) => `[bg${i}]`).join('')}concat=n=${segs.length}:v=1:a=0[cv]`);
+  return { inputs, chain };
 }

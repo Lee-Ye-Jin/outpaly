@@ -391,3 +391,22 @@ describe('원문·발음·번역 3줄', () => {
     expect(fills).toBe(0);
   });
 });
+
+describe('배경 영상', () => {
+  it('영상 배경은 배경 자리를 비워 두고(어둡게만 칠함), 첫 화면 그림을 받으면 그것을 그린다', () => {
+    const s = createDefaultSettings('영상');
+    s.background.videoAssetId = '00000000-0000-4000-8000-000000000001';
+    s.background.dim = 0.3;
+    s.titleLayer.visible = false;
+    s.tracklistLayer.visible = false;
+    const doc: ProjectDoc = { ...s, title: '영상', tracks: [] };
+    const a = recorder();
+    drawFrame(a.ctx, doc, -1, () => null);
+    // 단색 칠하기 없이 어둡게 판 하나만
+    expect(a.calls.filter((c) => c.op === 'rect')).toHaveLength(1);
+    expect(a.calls.some((c) => c.op === 'image')).toBe(false);
+    const b = recorder();
+    drawFrame(b.ctx, doc, -1, (id) => (id === s.background.videoAssetId ? { width: 16, height: 9 } : null));
+    expect(b.calls.some((c) => c.op === 'image')).toBe(true);
+  });
+});

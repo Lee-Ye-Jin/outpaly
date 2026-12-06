@@ -39,6 +39,8 @@ export function baseFrame(o: { width: number; height: number }): { width: number
 export const BackgroundSettings = z.object({
   /** 배경 이미지 (assets.id). null 이면 단색 */
   assetId: z.string().uuid().nullable(),
+  /** 배경 영상 (assets.id, 반복 재생). 있으면 이미지보다 먼저. 맞추기·확대·위치·흐리게·어둡게는 영상에도 똑같이 */
+  videoAssetId: z.string().uuid().nullable().default(null),
   /** cover: 화면을 꽉 채움(가장자리가 잘림), contain: 이미지 전체가 보임(남는 곳은 color) */
   fit: z.enum(['cover', 'contain']),
   color: hexColor,
@@ -306,6 +308,12 @@ export function albumArtAssetId(doc: { background: ProjectSettings['background']
   return doc.albumArtLayer.assetId ?? doc.background.assetId;
 }
 
+/** 이 문서가 쓰는 배경 영상 id 전부 (프로젝트 + 곡별) */
+export function videoAssetIds(doc: BackgroundDoc): string[] {
+  const ids = [doc.background.videoAssetId, ...(doc.kind === 'lyrics' ? [] : doc.tracks.map((t) => t.background?.videoAssetId ?? null))];
+  return [...new Set(ids.filter((v): v is string => typeof v === 'string'))];
+}
+
 /** 이 문서가 그리는 이미지 id 전부 (프로젝트 배경 + 곡별 배경 + 가사 영상의 앨범아트) */
 export function imageAssetIds(doc: BackgroundDoc & { albumArtLayer?: AlbumArtLayer }): string[] {
   const ids = [doc.background.assetId];
@@ -344,7 +352,7 @@ function createPlaylistSettings(title: string): ProjectSettings {
     version: 1,
     kind: 'playlist',
     output: { width: 1920, height: 1080, fps: 30 },
-    background: { assetId: null, fit: 'cover', color: '#101014', dim: 0.3, blur: 0, zoom: 1, focusX: 0.5, focusY: 0.5 },
+    background: { assetId: null, videoAssetId: null, fit: 'cover', color: '#101014', dim: 0.3, blur: 0, zoom: 1, focusX: 0.5, focusY: 0.5 },
     titleLayer: {
       visible: true,
       text: title,

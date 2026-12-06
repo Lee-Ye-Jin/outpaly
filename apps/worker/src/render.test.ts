@@ -897,3 +897,96 @@ describe('오디오 비주얼라이저', () => {
     await store.withLocalFile(out.storageKey, async (mp4) => expect(await videoFrameCount(mp4)).toBe(180));
   });
 });
+
+describe('배경 영상', () => {
+  /** 초록 화면 + 소리 + 위치 메타데이터가 든 테스트 영상 */
+  async function makeClip(): Promise<Buffer> {
+    const file = path.join(os.tmpdir(), `outpaly-clip-${process.pid}.mp4`);
+    await new Promise<void>((resolve, reject) => {
+      const p = spawn(ffmpegPath, [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', 'color=c=0x00FF00:s=320x180:r=30:d=2',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+        '-metadata', 'location=+37.5665+126.9780/',
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file
+      ]);
+      p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+    });
+    const buf = await fs.readFile(file);
+    await fs.rm(file, { force: true });
+    return buf;
+  }
+  const probe = (file: string) =>
+    new Promise<string>((resolve) => {
+      const p = spawn(ffmpegPath, ['-hide_banner', '-i', file]);
+      let err = '';
+      p.stderr.on('data', (d: Buffer) => (err += d.toString()));
+      p.on('close', () => resolve(err));
+    });
+
+  it('올린 영상은 소리·메타데이터 없는 H.264 MP4 와 첫 화면 그림으로 바뀌고, 렌더하면 배경에 깔린다', async () => {
+    const { agent } = await signedInAgent(app);
+    const up = await uploadAsset(agent, await makeClip(), 'video/mp4', 'clip.mp4');
+    expect(up.status).toBe(201);
+    const asset = up.body.asset;
+    expect(asset).toMatchObject({ type: 'VIDEO', mimeType: 'video/mp4', width: 320, height: 180 });
+    expect((await agent.get(asset.posterUrl)).headers['content-type']).toContain('image/jpeg');
+    // 저장된 영상: 소리 없음, 위치 메타데이터 없음
+    const row = await prisma.asset.findUniqueOrThrow({ where: { id: asset.id } });
+    const info = await store.withLocalFile(row.storageKey, (p) => probe(p));
+    expect(info).toMatch(/Video: h264/);
+    expect(info).not.toMatch(/Audio:/);
+    expect(info).not.toMatch(/location/);
+
+    // 가사 영상 배경으로 (흐림 없이, 어둡게 0) → MP4 가운데가 초록
+    const created = (await agent.post('/api/projects').send({ title: '배경 영상', kind: 'lyrics' }).expect(201)).body.project;
+    const track = (await uploadTrack(agent, makeWav(3), 'audio/wav', '노래.wav')).body.track;
+    await agent.post(`/api/projects/${created.id}/tracks`).send({ trackIds: [track.id] }).expect(201);
+    const s = created.settings;
+    await agent
+      .patch(`/api/projects/${created.id}`)
+      .send({
+        settings: {
+          ...s,
+          background: { ...s.background, videoAssetId: asset.id, blur: 0, dim: 0, color: '#000000' },
+          titleLayer: { ...s.titleLayer, visible: false },
+          albumArtLayer: { ...s.albumArtLayer, visible: false }
+        }
+      })
+      .expect(200);
+    // 영상이 쓰이는 동안은 휴지통에 넣을 수 없다
+    expect((await agent.delete(`/api/assets/${asset.id}`)).status).toBe(409);
+
+    const { body } = await agent.post('/api/renders').send({ projectId: created.id }).expect(201);
+    await worker.runOnce();
+    const done = (await agent.get(`/api/renders/${body.render.id}`)).body.render;
+    expect(done.status, done.error).toBe('COMPLETED');
+    expect(done.output.duration).toBeCloseTo(3, 1);
+    const out = await prisma.renderOutput.findFirstOrThrow({ where: { renderJobId: body.render.id } });
+    const png = path.join(os.tmpdir(), `outpaly-video-bg-${process.pid}.png`);
+    await store.withLocalFile(out.storageKey, (mp4) =>
+      new Promise<void>((resolve, reject) => {
+        // 2.5초: 원본 영상(2초)이 끝난 뒤에도 반복되어 깔려 있어야 한다
+        const q = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '2.5', '-i', mp4, '-frames:v', '1', png]);
+        q.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
+      })
+    );
+    const img = await loadImage(png);
+    const c = createCanvas(img.width, img.height);
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const [r, gr, b] = g.getImageData(200, 200, 1, 1).data;
+    expect(gr).toBeGreaterThan(200);
+    expect(r).toBeLessThan(60);
+    expect(b).toBeLessThan(60);
+    await fs.rm(png, { force: true });
+    await store.withLocalFile(out.storageKey, async (mp4) => expect(await videoFrameCount(mp4)).toBe(90));
+  });
+
+  it('영상이 아닌 파일·너무 긴 영상은 이유와 함께 400', async () => {
+    const { agent } = await signedInAgent(app);
+    const bad = await uploadAsset(agent, Buffer.from('not a video at all'), 'video/mp4', 'fake.mp4');
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.message).toMatch(/영상/);
+  });
+});
