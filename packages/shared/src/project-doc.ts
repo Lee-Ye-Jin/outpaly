@@ -176,6 +176,14 @@ export const LyricLine = z.object({
 });
 export type LyricLine = z.infer<typeof LyricLine>;
 
+/** 가사 발음 자동 생성 요청: 가사 줄 원문들 (최대 500줄) */
+export const PronounceLyricsInput = z.object({ texts: z.array(z.string().max(200)).min(1).max(MAX_LYRIC_LINES) });
+export type PronounceLyricsInput = z.input<typeof PronounceLyricsInput>;
+export interface PronounceLyricsResponse {
+  /** texts 와 같은 순서. 일본어가 없는 줄은 빈 문자열 */
+  pronunciations: string[];
+}
+
 export const LyricsTransition = z.enum(['none', 'fade', 'slide']);
 export type LyricsTransition = z.infer<typeof LyricsTransition>;
 

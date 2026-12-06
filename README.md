@@ -109,6 +109,7 @@ http://localhost:5173 에서 회원가입 후 대시보드를 쓸 수 있다. �
 - 렌더: `frameSegments()` (editor-core) 가 가사 줄이 바뀌는 시각마다 구간을 나누고, 구간마다 PNG 한 장 → 플레이리스트와 같은 concat 파이프라인. 미리보기도 같은 계산(`frameCurrentAt`)
 - 가사는 사용자가 직접 넣은 것만 쓴다 (자동으로 가져오지 않음)
 - 원문·발음·번역: 줄마다 `pronunciation`·`translation` (원문 아래, `subScale` 배 크기, 발음은 `pronunciationColor`). .lrc 에서는 같은 시각의 2줄 = 원문·번역, 3줄 = 원문·발음·번역. 가사 뒤 반투명 판 `panel` (none / current / all)
+- 발음 자동 채우기: `POST /api/lyrics/pronounce` — 일본어 줄을 kuromoji(형태소 분석)로 읽고 가타카나→한글로 바꾼다 (예: 真面目に見つめた → 마지메니 미츠메타). 비어 있는 발음 칸만 채우고 Ctrl+Z 로 되돌릴 수 있다. 한자 읽기는 문맥에 따라 틀릴 수 있고 장음은 생략한다
 
 **화면·움직임 기능**
 - 배치 프리셋 (`shared/layout-presets.ts`): 종류·방향별 4·3종. 위치·크기·정렬만 바꾸고 되돌리기 가능

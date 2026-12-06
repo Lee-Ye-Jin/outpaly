@@ -21,6 +21,8 @@ import {
   toLrc
 } from '@outpaly/editor-core';
 import { ConfirmDialog } from '../../components/Dialog.tsx';
+import { ApiRequestError } from '../../services/api.ts';
+import { lyricsApi } from '../../services/lyrics-api.ts';
 import { restrictToVerticalAxis } from './dnd-modifiers.ts';
 import type { UploadItem } from './useUploads.ts';
 
@@ -274,6 +276,34 @@ export function LyricsPanel(p: Props) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // 발음 자동 채우기 (일본어 줄만, 이미 써 둔 발음은 그대로). 되돌리기(Ctrl+Z)로 한 번에 취소된다
+  const [pronouncing, setPronouncing] = useState(false);
+  async function autoPronounce() {
+    if (pronouncing) return;
+    setPronouncing(true);
+    setNotice(null);
+    try {
+      const { pronunciations } = await lyricsApi.pronounce({ texts: p.lines.map((l) => l.text) });
+      let filled = 0;
+      const next = p.lines.map((l, i) => {
+        const auto = pronunciations[i] ?? '';
+        if (l.pronunciation || !auto) return l;
+        filled++;
+        return { ...l, pronunciation: auto };
+      });
+      if (filled > 0) change(next);
+      setNotice(
+        filled > 0
+          ? `${filled}줄의 발음을 채웠어요. 한자는 문맥에 따라 읽기가 틀릴 수 있으니 확인해 주세요. (이미 쓴 발음은 그대로 뒀어요)`
+          : '채울 줄이 없어요. 지금은 일본어 가사만 자동으로 만들 수 있고, 이미 쓴 발음은 건드리지 않아요.'
+      );
+    } catch (e) {
+      setNotice(e instanceof ApiRequestError ? e.message : '발음을 만들지 못했어요.');
+    } finally {
+      setPronouncing(false);
+    }
+  }
+
   const shiftAll = (d: number) => change(p.lines.map((l) => (l.time === null ? l : { ...l, time: round2(Math.max(0, l.time + d)) })));
   const setLine = (i: number, patch: Partial<LyricLine>, coalesce?: string) =>
     change(
@@ -332,6 +362,7 @@ export function LyricsPanel(p: Props) {
         <ToolButton onClick={() => setTextOpen(true)}>{p.lines.length ? '텍스트로 고치기' : '가사 붙여넣기'}</ToolButton>
         <ToolButton onClick={() => fileRef.current?.click()}>.lrc 불러오기</ToolButton>
         {p.lines.length > 0 && <ToolButton onClick={() => setShowTr(!showTr)}>{showTr ? '발음·번역 칸 숨기기' : '발음·번역 넣기'}</ToolButton>}
+        {showTr && p.lines.length > 0 && <ToolButton onClick={() => void autoPronounce()}>{pronouncing ? '발음 만드는 중…' : '발음 자동 채우기'}</ToolButton>}
         {showTr && p.lines.length > 0 && <ToolButton onClick={() => setTrOpen('pronunciation')}>발음 붙여넣기</ToolButton>}
         {showTr && p.lines.length > 0 && <ToolButton onClick={() => setTrOpen('translation')}>번역 붙여넣기</ToolButton>}
         {synced > 0 && <ToolButton onClick={exportLrc}>.lrc 저장</ToolButton>}
