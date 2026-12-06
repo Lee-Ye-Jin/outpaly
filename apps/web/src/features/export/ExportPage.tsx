@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import {
   RENDER_STATUS_LABEL,
+  creditsText,
   isActiveRender,
+  rightsWarnings,
   type ProjectDetail,
   type RenderJobDto,
   type RenderStatus
@@ -115,6 +117,9 @@ export function ExportPage() {
 
   const active = current && isActiveRender(current.status);
   const noTracks = project.trackCount === 0;
+  const projectTracks = project.tracks.map((t) => t.track);
+  const warnings = rightsWarnings(projectTracks);
+  const credits = creditsText(projectTracks);
   const finished = history.filter((j) => j.status === 'COMPLETED' && j.output);
 
   return (
@@ -176,6 +181,17 @@ export function ExportPage() {
                 </p>
               )}
               {current?.status === 'CANCELLED' && <p className="text-sm text-text-2">마지막 작업을 취소했어요.</p>}
+              {(warnings.unknown > 0 || warnings.nonCommercial > 0) && (
+                <div className="flex flex-col gap-1 rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
+                  {warnings.unknown > 0 && <p>사용 권리를 확인하지 않은 곡이 {warnings.unknown}곡 있어요.</p>}
+                  {warnings.nonCommercial > 0 && (
+                    <p>비상업적 이용만 허용된 곡(CC BY-NC)이 {warnings.nonCommercial}곡 있어요. 수익 창출 채널에는 올리지 마세요.</p>
+                  )}
+                  <Link to="/music" className="inline-flex min-h-9 items-center text-accent hover:underline">
+                    내 음악에서 표시하기
+                  </Link>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={start}
@@ -189,7 +205,22 @@ export function ExportPage() {
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4 rounded-2xl border border-line bg-panel p-6">
-          {project.settings.kind !== 'lyrics' && <Timestamps text={current?.output?.timestamps ?? null} />}
+          {project.settings.kind !== 'lyrics' && (
+            <CopyBlock
+              title="유튜브 설명란 타임스탬프"
+              hint="영상과 같은 계산으로 만들어서 곡 시작 시각이 정확히 맞아요."
+              text={current?.output?.timestamps ?? null}
+              empty="영상이 완성되면 여기에 표시돼요."
+            />
+          )}
+          {credits && (
+            <CopyBlock
+              title="유튜브 설명란 출처 표시"
+              hint="CC BY 등 출처 표시가 필요한 곡이에요. 영상 설명란에 붙여 넣어 주세요."
+              text={credits}
+              empty=""
+            />
+          )}
           <h2 className="mt-2 text-[15px] font-semibold">이전 결과물</h2>
           {finished.length === 0 ? (
             <p className="text-sm text-text-3">아직 만든 영상이 없어요.</p>
@@ -298,7 +329,7 @@ function Done({ job }: { job: RenderJobDto }) {
   );
 }
 
-function Timestamps({ text }: { text: string | null }) {
+function CopyBlock({ title, hint, text, empty }: { title: string; hint: string; text: string | null; empty: string }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -318,7 +349,7 @@ function Timestamps({ text }: { text: string | null }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2.5">
-        <h2 className="flex-1 text-[15px] font-semibold">유튜브 설명란 타임스탬프</h2>
+        <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
         <button
           type="button"
           onClick={copy}
@@ -328,9 +359,9 @@ function Timestamps({ text }: { text: string | null }) {
           <span aria-live="polite">{copied ? '복사됨' : '복사'}</span>
         </button>
       </div>
-      <p className="text-xs text-text-2">영상과 같은 계산으로 만들어서 곡 시작 시각이 정확히 맞아요.</p>
+      <p className="text-xs text-text-2">{hint}</p>
       <pre className="m-0 min-h-24 rounded-[10px] border border-[#2A2A33] bg-ink p-3.5 font-sans text-[13px] leading-7 whitespace-pre-wrap text-[#E4E3E8] tabular-nums">
-        {text ?? '영상이 완성되면 여기에 표시돼요.'}
+        {text ?? empty}
       </pre>
     </div>
   );

@@ -5,7 +5,8 @@
 //   POST /import-url  → 링크에서 받아 같은 검사 후 등록 (url-import.ts)
 //   GET  /            → 내 음악 목록
 //   GET  /:id/stream  → 재생 (Range 지원)
-//   PATCH  /:id       → 제목·아티스트 바꾸기
+//   POST /lookup-link → 유튜브·스포티파이 링크에서 제목·가수만 읽기 (음원은 받지 않음, link-info.ts)
+//   PATCH  /:id       → 제목·아티스트·사용 권리·원곡 링크·출처 표시 바꾸기
 //   DELETE /:id      → 휴지통으로 (프로젝트에서 쓰는 중이면 409)
 
 import { randomUUID } from 'node:crypto';
@@ -17,6 +18,7 @@ import {
   ACCEPTED_AUDIO,
   CompleteTrackUploadInput,
   ImportTrackUrlInput,
+  LookupTrackLinkInput,
   MAX_TRACK_BYTES,
   RequestTrackUploadInput,
   UpdateTrackInput,
@@ -35,6 +37,7 @@ import { toTrackDto } from './dto.ts';
 import { trashTrack } from '@outpaly/trash';
 import { assertQuota } from '../../lib/quota.ts';
 import { toHttpError } from '../trash/trash.routes.ts';
+import { LinkInfoError, lookupMusicLink } from './link-info.ts';
 import { directDownloadUrl, downloadToFile, UrlImportError } from './url-import.ts';
 
 export const tracksRouter = Router();
@@ -171,6 +174,16 @@ tracksRouter.post('/import-url', async (req, res) => {
   }
 });
 
+tracksRouter.post('/lookup-link', async (req, res) => {
+  const input = parseBody(LookupTrackLinkInput, req.body);
+  try {
+    res.json(await lookupMusicLink(input.url));
+  } catch (e) {
+    if (e instanceof LinkInfoError) throw new HttpError(400, 'LINK_LOOKUP_FAILED', e.message, 'url');
+    throw e;
+  }
+});
+
 tracksRouter.get('/:id/stream', async (req, res) => {
   const user = currentUser(req);
   const track = await findOwnedTrack(user.id, req.params.id);
@@ -182,7 +195,14 @@ tracksRouter.patch('/:id', async (req, res) => {
   const track = await findOwnedTrack(user.id, req.params.id);
   const input = parseBody(UpdateTrackInput, req.body);
   // 원본 음원의 이름만 바꾼다. 프로젝트 곡이 따로 정한 displayTitle 은 그대로 둔다
-  const updated = await prisma.track.update({ where: { id: track.id }, data: { title: input.title, artist: input.artist } });
+  const updated = await prisma.track.update({ where: { id: track.id }, data: {
+      title: input.title,
+      artist: input.artist,
+      ...(input.rights !== undefined && { rights: input.rights }),
+      ...(input.sourceUrl !== undefined && { sourceUrl: input.sourceUrl }),
+      ...(input.credit !== undefined && { credit: input.credit })
+    }
+  });
   const body: TrackResponse = { track: toTrackDto(updated) };
   res.json(body);
 });

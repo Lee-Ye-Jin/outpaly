@@ -1,7 +1,7 @@
 // 내 음악: 프로젝트를 열지 않고도 곡을 올리고(폰에서 먼저), 이름을 고치고, 지우는 곳.
 // 올린 곡은 에디터의 "내 음악에서 추가"에서 그대로 쓴다.
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { AUDIO_ACCEPT_ATTR, formatBytes, type StorageUsage, type TrackDto } from '@outpaly/shared';
+import { AUDIO_ACCEPT_ATTR, TRACK_RIGHTS_BADGE, formatBytes, type StorageUsage, type TrackDto } from '@outpaly/shared';
 import { formatTime } from '@outpaly/editor-core';
 import { AppHeader } from '../../components/AppHeader.tsx';
 import { ConfirmDialog, PromptDialog } from '../../components/Dialog.tsx';
@@ -163,6 +163,9 @@ export function MusicPage() {
           <p className="max-w-md text-xs leading-relaxed text-text-3">
             폰에서는 &lsquo;파일&rsquo; 앱에 있는 MP3·WAV 를 고르면 돼요. Apple Music·멜론 같은 스트리밍 앱의 곡은 복제 방지가 걸려 있어서 올릴 수 없어요.
           </p>
+          <p className="max-w-md text-xs leading-relaxed text-text-3">
+            직접 만들었거나 사용 허락을 받은 음원만 올려 주세요. 올린 뒤 &lsquo;곡 정보&rsquo;에서 사용 권리를 표시할 수 있어요.
+          </p>
         </section>
 
         {items.length > 0 && (
@@ -254,8 +257,18 @@ export function MusicPage() {
                     <p className="truncate text-xs text-text-3">
                       {t.artist ?? '아티스트 없음'} · {formatTime(t.duration)} · {formatBytes(t.sizeBytes)}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => setRenaming(t)}
+                      title="곡 정보에서 사용 권리 바꾸기"
+                      className={`mt-0.5 max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                        t.rights === 'UNKNOWN' || t.rights === 'CC_BY_NC' ? 'border-warn/40 text-warn' : 'border-line-strong text-ok'
+                      }`}
+                    >
+                      {TRACK_RIGHTS_BADGE[t.rights]}
+                    </button>
                   </div>
-                  <button type="button" onClick={() => setRenaming(t)} aria-label={`${t.title} 이름 바꾸기`} title="이름 바꾸기" className={iconBtn}>
+                  <button type="button" onClick={() => setRenaming(t)} aria-label={`${t.title} 곡 정보`} title="곡 정보" className={iconBtn}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
                     </svg>

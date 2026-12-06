@@ -58,6 +58,93 @@ export const ImportTrackUrlInput = z.object({
 });
 export type ImportTrackUrlInput = z.input<typeof ImportTrackUrlInput>;
 
+// ---------- 사용 권리·출처 ----------
+// 음원을 영상에 쓸 권리를 사용자가 표시해 두는 기록 (법적 판단이 아니라 실수를 줄이는 확인용).
+// 유튜브·스포티파이 등 링크는 "원곡 링크"로만 기록하고, 음원을 받아오는 데는 쓰지 않는다.
+
+export const TRACK_RIGHTS = ['UNKNOWN', 'OWN', 'LICENSED', 'CC0', 'CC_BY', 'CC_BY_SA', 'CC_BY_NC'] as const;
+export const TrackRights = z.enum(TRACK_RIGHTS);
+export type TrackRights = z.infer<typeof TrackRights>;
+
+export const TRACK_RIGHTS_LABEL: Record<TrackRights, string> = {
+  UNKNOWN: '확인 안 함',
+  OWN: '직접 만든 곡 / 권리 보유',
+  LICENSED: '사용 허락·라이선스 구매',
+  CC0: 'CC0 (출처 표시 없이 사용)',
+  CC_BY: 'CC BY (출처 표시)',
+  CC_BY_SA: 'CC BY-SA (출처 표시·같은 조건)',
+  CC_BY_NC: 'CC BY-NC (비상업적 이용만)'
+};
+/** 짧은 표시 (목록 배지) */
+export const TRACK_RIGHTS_BADGE: Record<TrackRights, string> = {
+  UNKNOWN: '권리 확인 필요',
+  OWN: '권리 보유',
+  LICENSED: '라이선스',
+  CC0: 'CC0',
+  CC_BY: 'CC BY',
+  CC_BY_SA: 'CC BY-SA',
+  CC_BY_NC: 'CC BY-NC'
+};
+/** 출처 표시가 필요한 권리 (영상 설명란에 출처를 적어야 한다) */
+export const needsCredit = (r: TrackRights) => r === 'CC_BY' || r === 'CC_BY_SA' || r === 'CC_BY_NC';
+/** 영상을 만들기 전에 알려 줄 것: unknown = 권리 미확인, nonCommercial = 수익 창출 채널에 쓰면 안 됨 */
+export function rightsWarnings(tracks: Pick<TrackDto, 'rights'>[]) {
+  return {
+    unknown: tracks.filter((t) => t.rights === 'UNKNOWN').length,
+    nonCommercial: tracks.filter((t) => t.rights === 'CC_BY_NC').length
+  };
+}
+const CC_NAME: Partial<Record<TrackRights, string>> = { CC_BY: 'CC BY 4.0', CC_BY_SA: 'CC BY-SA 4.0', CC_BY_NC: 'CC BY-NC 4.0' };
+/** 유튜브 설명란에 붙여 넣을 출처 표시. 표시할 곡이 없으면 빈 문자열 */
+export function creditsText(tracks: Pick<TrackDto, 'title' | 'artist' | 'rights' | 'sourceUrl' | 'credit'>[]): string {
+  const seen = new Set<string>();
+  const blocks: string[] = [];
+  for (const t of tracks) {
+    if (!needsCredit(t.rights) && !t.credit) continue;
+    const head = t.artist ? `${t.title} - ${t.artist}` : t.title;
+    const block = [
+      `♪ ${head}`,
+      t.credit || null,
+      CC_NAME[t.rights] ? `License: ${CC_NAME[t.rights]}` : null,
+      t.sourceUrl ? `Source: ${t.sourceUrl}` : null
+    ]
+      .filter(Boolean)
+      .join('\n');
+    if (seen.has(block)) continue;
+    seen.add(block);
+    blocks.push(block);
+  }
+  return blocks.join('\n\n');
+}
+
+const optionalLongText = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, { error: `${label}은(는) ${max}자 이하로 입력해 주세요.` })
+    .nullable()
+    .transform((v) => (v ? v : null));
+const httpUrl = z
+  .string()
+  .trim()
+  .max(500, { error: '링크가 너무 길어요.' })
+  .refine((v) => v === '' || /^https?:\/\/\S+$/i.test(v), { error: 'http(s):// 로 시작하는 링크를 입력해 주세요.' })
+  .nullable()
+  .transform((v) => (v ? v : null));
+
+/** 원곡 링크에서 곡 정보 채우기 (유튜브·스포티파이 공개 정보: 제목·채널). 음원은 받지 않는다 */
+export const LookupTrackLinkInput = z.object({
+  url: z.string({ error: '링크를 입력해 주세요.' }).trim().min(1, { error: '링크를 입력해 주세요.' }).max(500, { error: '링크가 너무 길어요.' })
+});
+export type LookupTrackLinkInput = z.input<typeof LookupTrackLinkInput>;
+export interface LookupTrackLinkResponse {
+  provider: 'youtube' | 'spotify';
+  title: string;
+  artist: string | null;
+  /** 정리된 원곡 링크 */
+  sourceUrl: string;
+}
+
 /** 내 음악에서 곡 이름 바꾸기. 프로젝트 곡의 displayTitle 은 건드리지 않고 원본 음원의 제목/아티스트만 바꾼다 */
 export const UpdateTrackInput = z.object({
   title: z.string({ error: '제목을 입력해 주세요.' }).trim().min(1, { error: '제목을 입력해 주세요.' }).max(200, { error: '제목은 200자 이하로 입력해 주세요.' }),
@@ -67,7 +154,11 @@ export const UpdateTrackInput = z.object({
     .trim()
     .max(200, { error: '아티스트는 200자 이하로 입력해 주세요.' })
     .nullable()
-    .transform((v) => (v ? v : null))
+    .transform((v) => (v ? v : null)),
+  /** 아래는 보내지 않으면 그대로 둔다 */
+  rights: TrackRights.optional(),
+  sourceUrl: httpUrl.optional(),
+  credit: optionalLongText(300, '출처 표시 문구').optional()
 });
 export type UpdateTrackInput = z.input<typeof UpdateTrackInput>;
 
@@ -82,6 +173,9 @@ export interface TrackDto {
   mimeType: string;
   sizeBytes: number;
   createdAt: string;
+  rights: TrackRights;
+  sourceUrl: string | null;
+  credit: string | null;
 }
 
 export interface ProjectTrackDto {

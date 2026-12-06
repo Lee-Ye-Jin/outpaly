@@ -8,7 +8,10 @@ export const toTrackDto = (t: Track): TrackDto => ({
   duration: t.duration,
   mimeType: t.mimeType,
   sizeBytes: Number(t.sizeBytes),
-  createdAt: t.createdAt.toISOString()
+  createdAt: t.createdAt.toISOString(),
+  rights: t.rights,
+  sourceUrl: t.sourceUrl,
+  credit: t.credit
 });
 
 export const toProjectTrackDto = (pt: ProjectTrack & { track: Track }): ProjectTrackDto => ({

@@ -70,6 +70,21 @@ enum TrackSource {
   UPLOAD
 }
 
+/// 이 음원을 영상에 쓸 권리 (사용자가 직접 표시. 법적 판단이 아니라 확인용 기록)
+enum TrackRights {
+  /// 아직 표시 안 함
+  UNKNOWN
+  /// 직접 만들었거나 권리를 가진 음원
+  OWN
+  /// 사용 허락·구매한 라이선스 음원
+  LICENSED
+  CC0
+  CC_BY
+  CC_BY_SA
+  /// 비상업적 이용만
+  CC_BY_NC
+}
+
 /// 원본 음원. 같은 음원을 여러 프로젝트에서 쓸 수 있다.
 model Track {
   id         String      @id @default(uuid()) @db.Uuid
@@ -77,6 +92,11 @@ model Track {
   title      String
   artist     String?
   sourceType TrackSource @default(UPLOAD) @map("source_type")
+  rights     TrackRights @default(UNKNOWN)
+  /// 원곡 링크 (유튜브·스포티파이 등). 음원을 받아오는 데 쓰지 않고 기록·출처 표시에만 쓴다
+  sourceUrl  String?     @map("source_url")
+  /// 출처 표시 문구 (CC BY 등에서 요구하는 표기)
+  credit     String?
   storageKey String      @map("storage_key")
   mimeType   String      @map("mime_type")
   sizeBytes  BigInt      @map("size_bytes")

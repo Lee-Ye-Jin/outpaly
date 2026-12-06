@@ -2,6 +2,8 @@ import type {
   AddProjectTracksInput,
   CompleteTrackUploadInput,
   ImportTrackUrlInput,
+  LookupTrackLinkInput,
+  LookupTrackLinkResponse,
   ProjectTracksResponse,
   RequestTrackUploadInput,
   TrackListResponse,
@@ -18,6 +20,8 @@ export const tracksApi = {
   complete: (body: CompleteTrackUploadInput) => request<TrackResponse>('/api/tracks/complete', { method: 'POST', body }),
   /** 링크에서 서버가 받아 등록 (오래 걸릴 수 있다: 최대 2분) */
   importUrl: (body: ImportTrackUrlInput) => request<TrackResponse>('/api/tracks/import-url', { method: 'POST', body }),
+  /** 유튜브·스포티파이 링크에서 제목·가수만 읽어 온다 (음원은 받지 않는다) */
+  lookupLink: (body: LookupTrackLinkInput) => request<LookupTrackLinkResponse>('/api/tracks/lookup-link', { method: 'POST', body }),
   rename: (id: string, body: UpdateTrackInput) => request<TrackResponse>(`/api/tracks/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   remove: (id: string) => request<void>(`/api/tracks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   streamUrl: (id: string) => `/api/tracks/${encodeURIComponent(id)}/stream`
