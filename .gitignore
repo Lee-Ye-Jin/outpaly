@@ -17,3 +17,6 @@ spikes/**/samples/
 # 로컬 파일 저장소 (업로드한 음악 등)
 .storage/
 .storage-test/
+
+# 모바일 화면 검사 결과 (스크린샷)
+tools/mobile-check/out/

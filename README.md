@@ -108,7 +108,7 @@ http://localhost:5173 에서 회원가입 후 대시보드를 쓸 수 있다. �
 - 줄 순서: 손잡이를 끌어서(키보드: Space → ↑↓ → Space) 바꾼다. **글자만 옮겨지고 시간은 자리에 남는다** (탭한 순간은 "노래에서 n번째로 부른 때"라서)
 - 렌더: `frameSegments()` (editor-core) 가 가사 줄이 바뀌는 시각마다 구간을 나누고, 구간마다 PNG 한 장 → 플레이리스트와 같은 concat 파이프라인. 미리보기도 같은 계산(`frameCurrentAt`)
 - 가사는 사용자가 직접 넣은 것만 쓴다 (자동으로 가져오지 않음)
-- 번역: 줄마다 `translation` (원문 아래 0.6배). .lrc 에서는 같은 시각의 두 번째 줄이 번역
+- 원문·발음·번역: 줄마다 `pronunciation`·`translation` (원문 아래, `subScale` 배 크기, 발음은 `pronunciationColor`). .lrc 에서는 같은 시각의 2줄 = 원문·번역, 3줄 = 원문·발음·번역. 가사 뒤 반투명 판 `panel` (none / current / all)
 
 **화면·움직임 기능**
 - 배치 프리셋 (`shared/layout-presets.ts`): 종류·방향별 4·3종. 위치·크기·정렬만 바꾸고 되돌리기 가능
@@ -185,6 +185,16 @@ PC 와 핸드폰이 같은 Wi-Fi 에 연결돼 있으면 개발 서버를 핸드
 
 개발 모드(`npm run dev`)에서만 동작한다. 운영(`NODE_ENV=production`)에서는 `WEB_ORIGIN` 과 같은 출처만 허용한다. 아이폰 Safari 의 미리보기는 캔버스 filter 를 지원하지 않아 흐림 배경이 보이지 않을 수 있지만, 만들어진 MP4 는 정상이다.
 
+## 모바일 화면 검사 (Playwright)
+
+iPhone 13(WebKit)과 Pixel 7(Chromium)을 에뮬레이션해 주요 화면의 가로 넘침, 콘솔 오류, 40px 미만 터치 대상, 편집기 미리보기 유무를 점검하고, 가사 싱크의 "지금!" 버튼이 실제 터치로 동작하는지 확인한다.
+
+1. 개발 서버(`npm run dev`)를 먼저 띄운다 (웹 5173, API 4000).
+2. 처음 한 번만 브라우저를 받는다: `npx playwright install webkit chromium`
+3. `npm run check:mobile`
+
+임시 사용자와 `[확인용]` 프로젝트·곡을 API 로 만들었다가 끝에 휴지통까지 비워 지운다. 스크린샷은 `tools/mobile-check/out/` (git 제외)에 저장된다. 다른 주소를 검사하려면 `CHECK_BASE_URL` 을 지정한다.
+
 ## 테스트
 
 `npm test` 는 단위 테스트와 API 통합 테스트를 실행한다. API 테스트는 `DATABASE_URL` 의 DB 이름에 `_test` 를 붙인 별도 DB(`outpaly_test`)를 쓰며, 실행 전에 그 DB 를 비운다. 이름이 `_test` 로 끝나지 않으면 실행을 거부한다.
@@ -198,6 +208,7 @@ PC 와 핸드폰이 같은 Wi-Fi 에 연결돼 있으면 개발 서버를 핸드
 | `npm run dev` | API + 웹 개발 서버 |
 | `npm run typecheck` | 모든 워크스페이스 타입 검사 |
 | `npm test` | 단위 테스트 (vitest) |
+| `npm run check:mobile` | 모바일 화면 검사 (Playwright, 서버 필요) |
 | `npm run build:web` | 웹 프로덕션 빌드 |
 | `npm run db:migrate` | Prisma 마이그레이션 생성·적용 |
 | `npm run db:studio` | DB 데이터 보기 |
