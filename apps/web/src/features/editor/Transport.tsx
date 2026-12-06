@@ -1,8 +1,10 @@
-import type { MouseEvent } from 'react';
+import type { ReactNode } from 'react';
 import type { ProjectTrackDoc } from '@outpaly/shared';
-import { computeStarts, formatTime, slotDuration, totalDuration } from '@outpaly/editor-core';
+import { formatTime, totalDuration } from '@outpaly/editor-core';
 
 interface Props {
+  /** 재생 줄 아래에 들어갈 것 (타임라인) */
+  children?: ReactNode;
   tracks: ProjectTrackDoc[];
   playing: boolean;
   time: number;
@@ -12,18 +14,11 @@ interface Props {
   onSeek: (t: number) => void;
 }
 
-/** 재생 버튼 + 곡 길이에 비례한 타임라인. 칸을 누르면 그 지점으로 이동 */
-export function Transport({ tracks, playing, time, index, error, onToggle, onSeek }: Props) {
+/** 재생 버튼 + 시간 + 곡 제목 (아래에 타임라인) */
+export function Transport({ tracks, playing, time, index, error, onToggle, children }: Props) {
   const total = totalDuration(tracks);
-  const starts = computeStarts(tracks);
   const current = tracks[index];
   const disabled = tracks.length === 0;
-
-  function seekWithin(e: MouseEvent<HTMLButtonElement>, i: number) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    onSeek((starts[i] ?? 0) + ratio * slotDuration(tracks[i]!));
-  }
 
   return (
     <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-2.5">
@@ -58,21 +53,7 @@ export function Transport({ tracks, playing, time, index, error, onToggle, onSee
         )}
       </div>
 
-      {tracks.length > 0 && total > 0 && (
-        <div className="relative flex h-7 gap-0.5 overflow-hidden rounded-md">
-          {tracks.map((t, i) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={(e) => seekWithin(e, i)}
-              aria-label={`${i + 1}번 ${t.displayTitle} (${formatTime(starts[i] ?? 0)}) 로 이동`}
-              style={{ flexGrow: slotDuration(t), flexBasis: 0 }}
-              className={`min-w-[3px] ${i === index ? 'bg-accent' : i % 2 ? 'bg-[#2C2C36]' : 'bg-[#34343F]'} hover:brightness-125`}
-            />
-          ))}
-          <div aria-hidden className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: `${(time / total) * 100}%` }} />
-        </div>
-      )}
+      {children}
     </div>
   );
 }

@@ -108,6 +108,8 @@ async function main() {
 
   try {
     await ok(await api.post('/api/auth/register', { data: { email, password } }), '가입');
+    // 이 스크립트가 만든 테스트 계정: 업로드 권리 동의 (동의 전에는 업로드가 막힌다)
+    await ok(await api.post('/api/auth/upload-consent', { data: { version: 1 } }), '업로드 동의');
     const tag = Date.now().toString(36);
     for (const n of ['a', 'b', 'c']) trackIds.push(await uploadTrack(api, `[확인용] 곡 ${n} ${tag}`));
     const playlistId = await createProject(api, '[확인용] 플레이리스트', 'playlist', trackIds.slice(0, 2));

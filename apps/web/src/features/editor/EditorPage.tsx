@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, type CSSProperties, type Dispatch } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch } from 'react';
 import { Link, useParams } from 'react-router';
 import {
   RENDER_STATUS_LABEL,
@@ -22,7 +22,8 @@ import { editorReducer, initEditor, saveStatus, titleError, type EditorAction, t
 import { LibraryDialog } from './LibraryDialog.tsx';
 import { PromptDialog } from '../../components/Dialog.tsx';
 import { tracksApi } from '../../services/tracks-api.ts';
-import { LyricsPanel } from './LyricsPanel.tsx';
+import { LyricsPanel, type LyricsPanelApi } from './LyricsPanel.tsx';
+import { Timeline } from './Timeline.tsx';
 import { LayoutOverlay } from './LayoutOverlay.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
 import { VisualizerOverlay } from './VisualizerOverlay.tsx';
@@ -182,6 +183,8 @@ function Editor({ project }: { project: ProjectDetail }) {
     );
   }, [lyricsMode, firstTrack?.id]);
 
+  // 타임라인에서 가사를 고칠 때 가사 패널의 되돌리기 기록을 같이 쓴다
+  const lyricsApi = useRef<LyricsPanelApi | null>(null);
   const setLyricLines = useCallback((lines: LyricLine[]) => update((s) => ({ ...s, lyricsLayer: { ...s.lyricsLayer, lines } })), [update]);
 
   // ---- 미리보기 ----
@@ -234,6 +237,7 @@ function Editor({ project }: { project: ProjectDetail }) {
         <div className={`${mobileView === 'tracks' && !previewExpanded ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col lg:contents`}>
         {lyricsMode ? (
           <LyricsPanel
+            apiRef={lyricsApi}
             track={docs[0]}
             lines={state.settings.lyricsLayer.lines}
             projectBackground={state.settings.background}
@@ -279,7 +283,7 @@ function Editor({ project }: { project: ProjectDetail }) {
         >
           <div
             // 좁은 화면: 미리보기 높이를 화면의 1/3 정도로 (세로 영상도 패널 자리를 남기게), 크게 보기면 거의 전체
-            className={`flex flex-col gap-2 lg:gap-3 ${previewExpanded ? 'w-[min(100%,calc((100dvh-15rem)*var(--ar)))]' : 'w-[min(100%,calc(34dvh*var(--ar)))]'} ${actualSize ? 'lg:w-[100cqw]' : 'lg:w-[min(100cqw,calc((100cqh-7.5rem)*var(--ar)))]'}`}
+            className={`flex flex-col gap-2 lg:gap-3 ${previewExpanded ? 'w-[min(100%,calc((100dvh-15rem)*var(--ar)))]' : 'w-[min(100%,calc(34dvh*var(--ar)))]'} ${actualSize ? 'lg:w-[100cqw]' : docs.length > 0 ? 'lg:w-[min(100cqw,calc((100cqh-16rem)*var(--ar)))]' : 'lg:w-[min(100cqw,calc((100cqh-7.5rem)*var(--ar)))]'}`}
             style={{ '--ar': state.settings.output.width / state.settings.output.height } as CSSProperties}
           >
             {/* 실제 크기: 영상 1픽셀 = 모니터 1픽셀 (Windows 화면 배율도 반영). 넘치면 이 칸 안에서 스크롤 */}
@@ -344,7 +348,20 @@ function Editor({ project }: { project: ProjectDetail }) {
               error={player.error}
               onToggle={player.toggle}
               onSeek={player.seek}
-            />
+            >
+              <Timeline
+                doc={previewDoc}
+                lyricsMode={lyricsMode}
+                lines={state.settings.lyricsLayer.lines}
+                tracks={docs}
+                time={player.time}
+                playing={player.playing}
+                index={player.index}
+                onSeek={player.seek}
+                onSelectTrack={selectTrack}
+                apiRef={lyricsApi}
+              />
+            </Transport>
           </div>
         </section>
 

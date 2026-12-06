@@ -1,7 +1,7 @@
 // 가사 영상 왼쪽 패널: 곡 한 개 + 가사 줄 목록 + 싱크 맞추기
 // 가사 시간은 원곡 기준 초. 플레이어는 영상 기준 시간이라 trimStart 를 더하고 뺀다.
 
-import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -38,7 +38,15 @@ interface Player {
   setRate: (r: number) => void;
 }
 
+/** 타임라인 등 밖에서 가사를 고칠 때 쓰는 입구: 같은 되돌리기 기록에 쌓인다 */
+export interface LyricsPanelApi {
+  change: (lines: LyricLine[], opts?: { coalesce?: string }) => void;
+  /** 그 줄부터 바뀌는 배경 편집 창 열기 (없으면 지금 배경을 복사해 만든다) */
+  openBackground: (lineIndex: number) => void;
+}
+
 interface Props {
+  apiRef?: RefObject<LyricsPanelApi | null>;
   track: ProjectTrackDoc | undefined;
   lines: LyricLine[];
   /** 프로젝트 배경 (구간 배경을 처음 만들 때 지금 쓰는 배경을 복사한다) */
@@ -357,6 +365,17 @@ export function LyricsPanel(p: Props) {
       if (t != null) p.player.playFrom(Math.max(0, t - trimStart - 0.5));
     }
   };
+
+  if (p.apiRef) {
+    p.apiRef.current = {
+      change,
+      openBackground: (i) => {
+        if (!p.lines[i]) return;
+        if (p.lines[i]!.background) lineActions.bgEdit(i);
+        else lineActions.bgStart(i);
+      }
+    };
+  }
 
   return (
     <section
