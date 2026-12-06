@@ -83,7 +83,7 @@ describe('사용 권리 기록', () => {
     ];
     expect(rightsWarnings(tracks)).toEqual({ unknown: 1, nonCommercial: 1 });
     expect(creditsText(tracks)).toBe(
-      '♪ B - Y\nLicense: CC BY 4.0\nSource: https://example.com/b\n\n♪ C\nMusic by Z\nLicense: CC BY-NC 4.0'
+      '♪ B - Y\nLicense: CC BY\nSource: https://example.com/b\n\n♪ C\nMusic by Z\nLicense: CC BY-NC'
     );
     expect(creditsText([{ ...base, title: 'D', artist: null, rights: 'OWN' }])).toBe('');
   });
