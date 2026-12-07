@@ -1,12 +1,15 @@
 import type {
   ApiError,
   AuthResponse,
+  ChangePasswordInput,
   CreateProjectInput,
+  DeleteAccountInput,
   HealthResponse,
   LoginInput,
   ProjectListResponse,
   ProjectResponse,
   RegisterInput,
+  UpdateProfileInput,
   UpdateProjectInput
 } from '@outpaly/shared';
 import { UPLOAD_CONSENT_VERSION } from '@outpaly/shared';
@@ -80,7 +83,10 @@ export const authApi = {
   login: (body: LoginInput) => request<AuthResponse>('/api/auth/login', { method: 'POST', body }),
   register: (body: RegisterInput) => request<AuthResponse>('/api/auth/register', { method: 'POST', body }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
-  uploadConsent: () => request<AuthResponse>('/api/auth/upload-consent', { method: 'POST', body: { version: UPLOAD_CONSENT_VERSION } })
+  uploadConsent: () => request<AuthResponse>('/api/auth/upload-consent', { method: 'POST', body: { version: UPLOAD_CONSENT_VERSION } }),
+  updateProfile: (body: UpdateProfileInput) => request<AuthResponse>('/api/auth/me', { method: 'PATCH', body }),
+  changePassword: (body: ChangePasswordInput) => request<void>('/api/auth/password', { method: 'POST', body }),
+  deleteAccount: (body: DeleteAccountInput) => request<void>('/api/auth/me', { method: 'DELETE', body })
 };
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;

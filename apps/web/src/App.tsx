@@ -4,6 +4,7 @@ import { UploadConsentProvider } from './features/auth/UploadConsent.tsx';
 import { GuestOnly, RequireAuth } from './features/auth/RouteGuards.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { HomeRoute } from './features/home/HomeRoute.tsx';
+import { SettingsPage } from './features/settings/SettingsPage.tsx';
 import { SignupPage } from './features/auth/SignupPage.tsx';
 import { DashboardPage } from './features/projects/DashboardPage.tsx';
 import { DevPage } from './features/status/DevPage.tsx';
@@ -40,6 +41,7 @@ export function App() {
             <Route path="/projects/:id/export" element={<ExportPage />} />
             <Route path="/music" element={<MusicPage />} />
             <Route path="/trash" element={<TrashPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
           </Route>
           <Route path="/dev" element={<DevPage />} />
           <Route path="*" element={<NotFound />} />

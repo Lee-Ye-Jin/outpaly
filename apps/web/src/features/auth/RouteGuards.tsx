@@ -15,6 +15,8 @@ export function RequireAuth() {
   const { state } = useAuth();
   const location = useLocation();
   if (state.status === 'loading') return <FullPageSpinner />;
+  // 직접 로그아웃·탈퇴했으면 서비스 소개(첫 화면)로
+  if (state.status === 'guest' && state.signedOut) return <Navigate to="/" replace />;
   if (state.status === 'guest') {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }

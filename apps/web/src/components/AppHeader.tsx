@@ -9,7 +9,8 @@ const NAV = [
   { to: '/', label: '홈', end: true },
   { to: '/projects', label: '프로젝트', end: false },
   { to: '/music', label: '내 음악', end: false },
-  { to: '/trash', label: '휴지통', end: false }
+  { to: '/trash', label: '휴지통', end: false },
+  { to: '/settings', label: '설정', end: false }
 ];
 
 export function AppHeader() {
@@ -20,9 +21,9 @@ export function AppHeader() {
 
   async function onLogout() {
     setPending(true);
-    await logout();
-    // 로그아웃하면 서비스 소개(첫 화면)로
+    // 로그아웃하면 서비스 소개(첫 화면)로. 먼저 옮기고 로그아웃한다 (반대로 하면 '로그인 필요' 규칙이 로그인 화면으로 먼저 보낸다)
     navigate('/', { replace: true });
+    await logout();
   }
 
   return (
@@ -48,9 +49,9 @@ export function AppHeader() {
             ))}
           </nav>
           <div className="flex-1" />
-          <span className="hidden max-w-[16rem] truncate text-sm text-text-2 sm:inline" title={user.email}>
+          <Link to="/settings" className="hidden max-w-[16rem] truncate text-sm text-text-2 hover:text-text hover:underline sm:inline" title={`${user.email} · 계정 설정`}>
             {user.displayName ?? user.email}
-          </span>
+          </Link>
           <ThemeToggle />
           <button
             type="button"

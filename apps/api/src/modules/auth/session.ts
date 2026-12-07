@@ -67,6 +67,11 @@ export async function destroySession(token: string) {
   await prisma.session.deleteMany({ where: { id: hashToken(token) } });
 }
 
+/** 지금 세션만 남기고 이 사용자의 다른 세션(다른 기기 로그인)을 모두 끝낸다 */
+export async function destroyOtherSessions(userId: string, keepToken: string | undefined) {
+  await prisma.session.deleteMany({ where: { userId, ...(keepToken ? { id: { not: hashToken(keepToken) } } : {}) } });
+}
+
 export async function purgeExpiredSessions(userId: string) {
   await prisma.session.deleteMany({ where: { userId, expiresAt: { lte: new Date() } } });
 }

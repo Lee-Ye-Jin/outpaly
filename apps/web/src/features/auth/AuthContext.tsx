@@ -5,13 +5,18 @@ import { ApiRequestError, authApi } from '../../services/api.ts';
 type AuthState =
   | { status: 'loading'; user: null }
   | { status: 'authenticated'; user: AuthUser }
-  | { status: 'guest'; user: null };
+  /** signedOut: 이 화면에서 직접 로그아웃·탈퇴했다 (로그인이 필요한 화면에 있었으면 로그인 화면 대신 첫 화면으로) */
+  | { status: 'guest'; user: null; signedOut?: boolean };
 
 interface AuthContextValue {
   state: AuthState;
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
+  /** 서버가 돌려준 새 사용자 정보로 바꾼다 (이름 바꾸기 등) */
+  setUser: (user: AuthUser) => void;
+  /** 탈퇴한 뒤: 서버 세션이 이미 없으니 화면 상태만 로그아웃으로 */
+  signedOut: () => void;
   acceptUploadConsent: () => Promise<void>;
 }
 
@@ -48,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } finally {
-      setState({ status: 'guest', user: null });
+      setState({ status: 'guest', user: null, signedOut: true });
     }
   }, []);
 
@@ -57,9 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'authenticated', user });
   }, []);
 
+  const setUser = useCallback((user: AuthUser) => setState({ status: 'authenticated', user }), []);
+  const signedOut = useCallback(() => setState({ status: 'guest', user: null, signedOut: true }), []);
+
   const value = useMemo(
-    () => ({ state, login, register, logout, acceptUploadConsent }),
-    [state, login, register, logout, acceptUploadConsent]
+    () => ({ state, login, register, logout, acceptUploadConsent, setUser, signedOut }),
+    [state, login, register, logout, acceptUploadConsent, setUser, signedOut]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

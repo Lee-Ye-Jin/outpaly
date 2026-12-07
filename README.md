@@ -99,6 +99,7 @@ http://localhost:5173 에서 회원가입 후 대시보드를 쓸 수 있다. �
 
 **음원 사용 권리·출처** (`tracks.rights` / `source_url` / `credit`, `modules/tracks/link-info.ts`): 곡마다 사용 권리(확인 안 함 / 권리 보유 / 라이선스 / CC0 / CC BY / CC BY-SA / CC BY-NC), 원곡 링크, 출처 표시 문구를 기록한다. 법적 판단이 아니라 실수를 줄이는 기록. MP4 화면은 권리 미확인·비상업(NC) 곡을 경고하고(막지는 않음), 출처 표시가 필요한 곡의 유튜브 설명란 문구를 만든다 (`creditsText`). `POST /api/tracks/lookup-link` 는 유튜브·스포티파이 링크에서 공개 oEmbed 로 **제목·채널만** 읽는다 (고정된 oEmbed 주소에만 요청, API 키 불필요). 음원·영상은 받지 않는다 — 두 서비스 모두 약관상 추출·영상 동기화를 금지한다
 **업로드 권리 동의** (`users.upload_consent_version` / `upload_consent_at`, `POST /api/auth/upload-consent`): 음원·이미지·영상을 처음 올리기 전에 한 번 동의를 받는다 (`UPLOAD_CONSENT_ITEMS`). 동의 전에는 서버가 업로드 주소 발급(`/api/tracks/upload-url`, `/api/assets/upload-url`)과 링크 가져오기를 403 `UPLOAD_CONSENT_REQUIRED` 로 막는다. 문구를 바꾸면 `UPLOAD_CONSENT_VERSION` 을 올려 다시 받는다
+**계정 설정** (`/settings`, `PATCH /api/auth/me`, `POST /api/auth/password`, `DELETE /api/auth/me`): 이름 바꾸기, 화면 테마(라이트 기본·다크·기기 설정, 브라우저에 저장), 비밀번호 바꾸기(지금 비밀번호 확인, 다른 기기 세션 종료), 저장 공간, 탈퇴(비밀번호 + 확인 문구 "탈퇴" → `deleteAccount`: 진행 중 렌더 취소, 프로젝트·음원·이미지·영상·렌더 결과와 저장소 파일 모두 삭제). 직접 로그아웃·탈퇴하면 로그인 화면이 아니라 첫 화면(서비스 소개)으로 간다
 
 **곡별 배경**: 곡 설정 탭의 "이 곡만 다른 배경"으로 곡마다 배경(이미지·위치·확대·어둡게)을 따로 둔다 (`project_tracks.background`, 없으면 프로젝트 배경). 미리보기는 재생 중이거나 고른 곡의 배경을, 렌더러는 각 곡 화면에 그 곡의 배경을 그린다. 곡 배경으로 쓰는 이미지도 휴지통 규칙에서 "사용 중"이다.
 

@@ -132,6 +132,24 @@ async function main() {
     await snap(page, '편집기-플레이리스트');
     await page.goto(`/projects/${pp.id}/export`, { waitUntil: 'networkidle' });
     await snap(page, 'MP4만들기');
+    // 계정 설정: 이름 바꾸기 → 탈퇴 (이 테스트 계정이 화면에서 지워지는지까지)
+    await page.goto('/settings', { waitUntil: 'networkidle' });
+    await snap(page, '설정', true);
+    await page.getByLabel(/^이름/).fill('확인용 이름');
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await page.getByText('저장했어요.').waitFor({ timeout: 5000 });
+    await snap(page, '설정-이름저장');
+    await page.getByRole('button', { name: '탈퇴하기…' }).click();
+    await page.getByLabel('비밀번호', { exact: true }).fill(password);
+    await page.getByLabel(/라고 입력해 주세요/).fill('탈퇴');
+    await snap(page, '설정-탈퇴확인');
+    await page.getByRole('button', { name: '모든 데이터 지우고 탈퇴' }).click();
+    await page.waitForURL(BASE + '/', { timeout: 10000 });
+    await snap(page, '탈퇴후-첫화면');
+    const me = await page.request.get('/api/auth/me');
+    console.log(me.status() === 401 ? '[확인] 탈퇴 후 로그인 상태 아님' : '[문제] 탈퇴 후에도 로그인 상태');
+    await page.waitForTimeout(800);
+    console.log(new URL(page.url()).pathname === '/' && (await page.getByText('3단계로 끝나요').count()) > 0 ? '[확인] 탈퇴 후 설명 페이지' : `[문제] 탈퇴 후 주소 ${page.url()}`);
     if (errors.length) console.log('[콘솔 오류]', errors.join(' | '));
     await browser.close();
   } finally {

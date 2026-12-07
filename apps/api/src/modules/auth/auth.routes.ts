@@ -1,16 +1,19 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { Prisma } from '@prisma/client';
-import { LoginInput, RegisterInput, UploadConsentInput, UPLOAD_CONSENT_VERSION, type AuthResponse } from '@outpaly/shared';
+import { ChangePasswordInput, DeleteAccountInput, LoginInput, RegisterInput, UpdateProfileInput, UploadConsentInput, UPLOAD_CONSENT_VERSION, type AuthResponse } from '@outpaly/shared';
 import { env } from '../../config/env.ts';
 import { prisma } from '../../lib/prisma.ts';
 import { parseBody } from '../../lib/validate.ts';
 import { HttpError } from '../../middleware/error.ts';
 import { currentUser, requireAuth } from '../../middleware/auth.ts';
+import { deleteAccount } from '@outpaly/trash';
+import { storage } from '../../lib/storage/index.ts';
 import { getDummyHash, hashPassword, verifyPassword } from './password.ts';
 import {
   clearSessionCookie,
   createSession,
+  destroyOtherSessions,
   destroySession,
   purgeExpiredSessions,
   setSessionCookie,
@@ -91,6 +94,41 @@ authRouter.post('/upload-consent', requireAuth, async (req, res) => {
   });
   const body: AuthResponse = { user: toAuthUser(updated) };
   res.json(body);
+});
+
+/** 이름 바꾸기 */
+authRouter.patch('/me', requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  const input = parseBody(UpdateProfileInput, req.body);
+  const updated = await prisma.user.update({ where: { id: user.id }, data: { displayName: input.displayName } });
+  const body: AuthResponse = { user: toAuthUser(updated) };
+  res.json(body);
+});
+
+/** 지금 비밀번호를 확인하고 바꾼다. 다른 기기의 로그인은 모두 끝낸다 (이 기기는 그대로) */
+authRouter.post('/password', authLimiter, requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  const input = parseBody(ChangePasswordInput, req.body);
+  const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
+  if (!(await verifyPassword(row.passwordHash, input.currentPassword))) {
+    throw new HttpError(400, 'WRONG_PASSWORD', '지금 비밀번호가 맞지 않아요.', 'currentPassword');
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(input.newPassword) } });
+  await destroyOtherSessions(user.id, req.sessionToken);
+  res.status(204).end();
+});
+
+/** 탈퇴: 비밀번호를 확인하고 계정과 모든 데이터·파일을 지운다 (되돌릴 수 없음) */
+authRouter.delete('/me', authLimiter, requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  const input = parseBody(DeleteAccountInput, req.body);
+  const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
+  if (!(await verifyPassword(row.passwordHash, input.password))) {
+    throw new HttpError(400, 'WRONG_PASSWORD', '비밀번호가 맞지 않아요.', 'password');
+  }
+  await deleteAccount(prisma, storage, user.id);
+  clearSessionCookie(res);
+  res.status(204).end();
 });
 
 authRouter.get('/me', requireAuth, (req, res) => {

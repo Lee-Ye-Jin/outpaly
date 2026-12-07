@@ -201,6 +201,10 @@ async function main() {
     await snap(page, '플리-처음');
     await scrollMain(page, 500);
     await snap(page, '플리-아래로');
+    await page.goto('/settings', { waitUntil: 'networkidle' });
+    await snap(page, '설정');
+    await scrollMain(page, 900);
+    await snap(page, '설정-아래');
     await browser.close();
   } finally {
     for (const id of projectIds) {

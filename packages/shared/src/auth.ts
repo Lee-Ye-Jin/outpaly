@@ -38,6 +38,37 @@ export const LoginInput = z.object({
 });
 export type LoginInput = z.input<typeof LoginInput>;
 
+// ---------- 계정 설정 ----------
+
+export const UpdateProfileInput = z.object({
+  /** 빈 값 = 이름 없음 (이메일로 표시) */
+  displayName: z
+    .string()
+    .trim()
+    .max(40, { error: '이름은 40자 이하여야 해요.' })
+    .nullable()
+    .transform((v) => (v ? v : null))
+});
+export type UpdateProfileInput = z.input<typeof UpdateProfileInput>;
+
+const CurrentPassword = z
+  .string({ error: '지금 비밀번호를 입력해 주세요.' })
+  .min(1, { error: '지금 비밀번호를 입력해 주세요.' })
+  .max(PASSWORD_MAX, { error: '비밀번호가 올바르지 않아요.' });
+
+export const ChangePasswordInput = z
+  .object({ currentPassword: CurrentPassword, newPassword: NewPassword })
+  .refine((v) => v.currentPassword !== v.newPassword, { error: '지금 비밀번호와 다른 비밀번호로 정해 주세요.', path: ['newPassword'] });
+export type ChangePasswordInput = z.input<typeof ChangePasswordInput>;
+
+/** 탈퇴: 비밀번호와 확인 문구("탈퇴")를 함께 받는다 */
+export const DELETE_ACCOUNT_PHRASE = '탈퇴';
+export const DeleteAccountInput = z.object({
+  password: CurrentPassword,
+  confirm: z.literal(DELETE_ACCOUNT_PHRASE, { error: `확인 칸에 "${DELETE_ACCOUNT_PHRASE}"라고 입력해 주세요.` })
+});
+export type DeleteAccountInput = z.input<typeof DeleteAccountInput>;
+
 export interface AuthUser {
   id: string;
   email: string;

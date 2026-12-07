@@ -224,3 +224,29 @@ export async function checkQuota(db: Db, userId: string, addBytes: number): Prom
   const usage = await storageUsage(db, userId);
   return usage.usedBytes + addBytes <= usage.quotaBytes ? { ok: true } : { ok: false, usage };
 }
+
+// ---------------------------------------------------------------- 탈퇴
+
+/**
+ * 계정과 그 사용자의 모든 데이터를 지운다 (되돌릴 수 없음): 프로젝트·음원·이미지·영상·렌더 결과·세션·템플릿, 그리고 저장소의 파일.
+ * 진행 중인 렌더는 먼저 취소 요청을 남긴다 (Worker 는 작업이 사라지면 결과를 올리지 못하고 끝난다).
+ */
+export async function deleteAccount(db: PrismaClient, store: FileStore, userId: string): Promise<{ files: number }> {
+  const [tracks, assets, outputs] = await Promise.all([
+    db.track.findMany({ where: { userId }, select: { storageKey: true } }),
+    db.asset.findMany({ where: { userId }, select: { storageKey: true, type: true } }),
+    db.renderOutput.findMany({ where: { renderJob: { userId } }, select: { storageKey: true } })
+  ]);
+  const keys = [
+    ...tracks.map((t) => t.storageKey),
+    ...assets.flatMap((a) => (a.type === 'VIDEO' ? [a.storageKey, videoPosterKey(a.storageKey)] : [a.storageKey])),
+    ...outputs.map((o) => o.storageKey)
+  ];
+  await db.renderJob.updateMany({ where: { userId, status: 'QUEUED' }, data: { status: 'CANCELLED', cancelRequested: true, finishedAt: new Date() } });
+  await db.renderJob.updateMany({ where: { userId, status: { in: ['PREPARING', 'PROCESSING', 'UPLOADING'] } }, data: { cancelRequested: true } });
+  // 프로젝트(→ 프로젝트 곡)를 먼저 지워야 음원을 지울 수 있다 (project_tracks → tracks 는 RESTRICT)
+  await db.$transaction([db.project.deleteMany({ where: { userId } }), db.user.delete({ where: { id: userId } })]);
+  // 파일은 DB 를 지운 뒤에 (중간에 실패해도 남는 것은 쓰이지 않는 파일뿐이다)
+  await Promise.all(keys.map((k) => store.delete(k).catch(() => undefined)));
+  return { files: keys.length };
+}
