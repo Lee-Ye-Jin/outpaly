@@ -26,10 +26,10 @@ function RenderBadge({ render }: { render: ProjectSummary['latestRender'] }) {
   if (!render || render.status === 'CANCELLED') return null;
   const style =
     render.status === 'COMPLETED'
-      ? 'bg-[#173326] text-ok'
+      ? 'bg-ok-soft text-ok'
       : render.status === 'FAILED'
         ? 'bg-warn/15 text-warn'
-        : 'bg-[#3A2418] text-warn';
+        : 'bg-warn-soft text-warn';
   const label =
     render.status === 'COMPLETED' ? '렌더링 완료' : render.status === 'FAILED' ? '렌더링 실패' : `제작 중 ${render.progress}%`;
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{label}</span>;
@@ -63,7 +63,7 @@ export function ProjectCard(props: {
         <Link to={`/projects/${p.id}`} className="flex min-w-0 flex-1 flex-col gap-1 py-1 hover:underline-offset-4">
           <span className="truncate font-semibold">{p.title}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-2">
-            {p.settings.kind === 'lyrics' && <span className="rounded-full bg-[#2A2A34] px-2 py-0.5 text-xs font-medium text-text">가사 영상</span>}
+            {p.settings.kind === 'lyrics' && <span className="rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium text-text">가사 영상</span>}
             {p.settings.kind === 'lyrics'
               ? p.trackCount > 0
                 ? formatTime(p.totalDuration)

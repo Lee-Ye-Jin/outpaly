@@ -100,7 +100,7 @@ export function TrashPage() {
         type="button"
         disabled={busy !== null}
         onClick={() => setDialog({ kind: 'purge', item: { kind: p.kind, id: p.id, name: p.name } })}
-        className="min-h-9 rounded-lg px-3 text-sm text-[#FF9B85] hover:bg-[#4A2A22]/30 disabled:opacity-50"
+        className="min-h-9 rounded-lg px-3 text-sm text-danger hover:bg-danger-soft disabled:opacity-50"
       >
         영구 삭제
       </button>
@@ -122,7 +122,7 @@ export function TrashPage() {
             type="button"
             disabled={total === 0 || busy !== null}
             onClick={() => setDialog({ kind: 'empty' })}
-            className="min-h-11 rounded-lg border border-[#4A2A22] px-4 text-sm font-semibold text-[#FF9B85] hover:bg-[#4A2A22]/30 disabled:opacity-40"
+            className="min-h-11 rounded-lg border border-danger-line px-4 text-sm font-semibold text-danger hover:bg-danger-soft disabled:opacity-40"
           >
             {busy === 'empty' ? '비우는 중…' : '휴지통 비우기'}
           </button>
@@ -131,7 +131,7 @@ export function TrashPage() {
         <StorageMeter usage={usage} />
 
         {notice && (
-          <p role="status" className="rounded-lg border border-[#22432F] bg-[#13241C] px-3 py-2 text-sm text-ok">
+          <p role="status" className="rounded-lg border border-ok-line bg-ok-soft px-3 py-2 text-sm text-ok">
             {notice}
           </p>
         )}

@@ -12,6 +12,9 @@ const BASE = process.env.CHECK_BASE_URL ?? 'http://localhost:5173';
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'out');
 mkdirSync(OUT, { recursive: true });
 const usePixel = process.argv.includes('pixel');
+/** dark: 다크 테마로 찍기 (기본은 라이트) */
+const theme = process.argv.includes('dark') ? 'dark' : 'light';
+const themeInit = `try { localStorage.setItem('outpaly.theme', '${theme}') } catch (e) {}`;
 
 function makeWav(seconds: number): Buffer {
   const rate = 22050;
@@ -59,7 +62,7 @@ const JP = [
 let shot = 0;
 async function snap(page: Page, label: string) {
   await page.waitForTimeout(500);
-  const file = path.join(OUT, `explore-${String(++shot).padStart(2, '0')}-${label.replace(/[^\w가-힣]+/g, '_')}.png`);
+  const file = path.join(OUT, `explore-${theme}-${String(++shot).padStart(2, '0')}-${label.replace(/[^\w가-힣]+/g, '_')}.png`);
   await page.screenshot({ path: file });
   console.log(file);
 }
@@ -119,9 +122,11 @@ async function main() {
     const browser = await target.browser.launch();
     const ctx = await browser.newContext({ ...target.device, storageState, baseURL: BASE });
     await ctx.addInitScript('window.__name = (f) => f;');
+    await ctx.addInitScript(themeInit);
     const page = await ctx.newPage();
     // 로그인 전 첫 화면 (설명 페이지)
     const guest = await browser.newContext({ ...target.device, baseURL: BASE });
+    await guest.addInitScript(themeInit);
     const gp = await guest.newPage();
     await gp.goto('/', { waitUntil: 'networkidle' });
     await snap(gp, '로그인전-첫화면');
@@ -129,6 +134,8 @@ async function main() {
     await snap(gp, '로그인전-아래');
     await gp.evaluate(() => window.scrollBy(0, 1800));
     await snap(gp, '로그인전-더아래');
+    await gp.goto('/login', { waitUntil: 'networkidle' });
+    await snap(gp, '로그인화면');
     await guest.close();
     page.on('pageerror', (e) => console.log('pageerror', e.message));
 

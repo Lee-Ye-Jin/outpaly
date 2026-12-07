@@ -59,7 +59,7 @@ export function ConfirmDialog(props: {
             type="button"
             onClick={props.onConfirm}
             disabled={props.pending}
-            className={`${btn} ${props.danger ? 'bg-[#E5484D] text-white' : 'bg-accent text-accent-ink'}`}
+            className={`${btn} ${props.danger ? 'bg-danger text-white' : 'bg-accent text-accent-ink'}`}
           >
             {props.pending ? '처리 중…' : props.confirmLabel}
           </button>

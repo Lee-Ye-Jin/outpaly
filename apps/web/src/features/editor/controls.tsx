@@ -127,7 +127,7 @@ export function Segmented<T extends string>(props: {
               role="radio"
               aria-checked={on}
               onClick={() => props.onChange(o.value)}
-              className={`min-h-9 flex-1 rounded-md text-sm font-medium ${on ? 'bg-[#2A2A34] text-text' : 'text-text-2 hover:text-text'}`}
+              className={`min-h-9 flex-1 rounded-md text-sm font-medium ${on ? 'bg-panel-2 text-text' : 'text-text-2 hover:text-text'}`}
             >
               {o.label}
             </button>

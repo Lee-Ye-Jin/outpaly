@@ -97,7 +97,7 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
             type="button"
             disabled={!!upload}
             onClick={() => inputRef.current?.click()}
-            className="min-h-10 rounded-lg border-[1.5px] border-dashed border-line-strong text-[13px] text-[#C9C8CF] hover:border-text-3 disabled:opacity-60"
+            className="min-h-10 rounded-lg border-[1.5px] border-dashed border-line-strong text-[13px] text-text-2 hover:border-text-3 disabled:opacity-60"
           >
             이미지 올리기 (JPG · PNG · WebP, 20MB)
           </button>
@@ -147,7 +147,7 @@ export function BackgroundSection({ bg, onChange }: { bg: Bg; onChange: (patch: 
             type="button"
             disabled={!!videoUpload}
             onClick={() => videoRef.current?.click()}
-            className="min-h-10 rounded-lg border-[1.5px] border-dashed border-line-strong text-[13px] text-[#C9C8CF] hover:border-text-3 disabled:opacity-60"
+            className="min-h-10 rounded-lg border-[1.5px] border-dashed border-line-strong text-[13px] text-text-2 hover:border-text-3 disabled:opacity-60"
           >
             영상 올리기 (MP4 · MOV · WebM, 2분 · 200MB)
           </button>

@@ -4,10 +4,44 @@
 /* 가로로 돌린 핸드폰 (높이가 낮은 좁은 화면): 미리보기와 패널을 좌우로 */
 @custom-variant phone-land (@media (orientation: landscape) and (max-height: 520px) and (max-width: 1023.98px));
 
+/* 색은 모두 이 토큰으로만 쓴다 (화면 테마: 라이트가 기본, 설정에서 다크·시스템). 다크 값은 아래 [data-theme=dark] 에서 바꾼다 */
 @theme {
+  --color-ink: #f5f4f0;
+  --color-panel: #ffffff;
+  --color-panel-2: #efeee9;
+  --color-bar: #ffffff;
+  --color-line: #e3e1da;
+  --color-line-strong: #cbc8bf;
+  --color-text: #18181c;
+  --color-text-2: #53525c;
+  --color-text-3: #6b6a75;
+  --color-accent: #f26a2e;
+  --color-accent-ink: #1a0b03;
+  --color-ok: #1d7f47;
+  --color-ok-soft: #e4f4ea;
+  --color-ok-line: #a9d8bb;
+  --color-warn: #b8460f;
+  --color-warn-soft: #fdeee4;
+  --color-warn-line: #f1c2a6;
+  --color-danger: #c22d1d;
+  --color-danger-soft: #fdeae7;
+  --color-danger-line: #f0b9b1;
+  /* 가사 목록의 발음 줄 (영상 속 기본 발음 색은 노랑, 밝은 화면에서는 읽히게 진한 황토색) */
+  --color-pron: #8a6400;
+
+  --font-sans: 'Inter', 'Noto Sans KR', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Noto Sans KR', sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
   --color-ink: #0d0d10;
   --color-panel: #15151a;
   --color-panel-2: #1c1c23;
+  --color-bar: #111115;
   --color-line: #26262e;
   --color-line-strong: #3a3a45;
   --color-text: #f2f1ee;
@@ -16,10 +50,15 @@
   --color-accent: #ff7a45;
   --color-accent-ink: #140a05;
   --color-ok: #8fe0b2;
+  --color-ok-soft: #13241c;
+  --color-ok-line: #22432f;
   --color-warn: #ffb08f;
-
-  --font-sans: 'Inter', 'Noto Sans KR', system-ui, sans-serif;
-  --font-display: 'Space Grotesk', 'Noto Sans KR', sans-serif;
+  --color-warn-soft: #3a2418;
+  --color-warn-line: #4a3328;
+  --color-danger: #ff9b85;
+  --color-danger-soft: #2a1612;
+  --color-danger-line: #4a2a22;
+  --color-pron: #ffe066;
 }
 
 html,

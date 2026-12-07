@@ -200,7 +200,7 @@ const LyricBlockButton = memo(function LyricBlockButton(props: {
         }
       }}
       className={`absolute inset-y-0.5 cursor-grab overflow-hidden rounded px-1.5 text-left text-[11px] leading-7 whitespace-nowrap active:cursor-grabbing ${
-        active ? 'bg-accent font-semibold text-accent-ink' : blank ? 'bg-[#26262E] text-text-3 italic' : 'bg-[#3A3A47] text-text'
+        active ? 'bg-accent font-semibold text-accent-ink' : blank ? 'bg-panel-2 text-text-3 italic' : 'bg-line text-text'
       } hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white`}
     >
       {width > 14 ? shown : ''}
@@ -526,7 +526,7 @@ function TimelineInner(p: Props & { total: number }) {
                   const slot = slotDuration(t);
                   const played = playedDuration(t);
                   return (
-                    <div key={t.id} className="absolute inset-y-0.5 overflow-hidden rounded bg-[#1E1E25]" style={{ left: s * pps, width: Math.max(3, slot * pps - 1) }}>
+                    <div key={t.id} className="absolute inset-y-0.5 overflow-hidden rounded bg-panel-2" style={{ left: s * pps, width: Math.max(3, slot * pps - 1) }}>
                       <button
                         type="button"
                         aria-label={`${i + 1}번 ${t.displayTitle} (${formatTime(s)}) 로 이동`}
@@ -537,7 +537,7 @@ function TimelineInner(p: Props & { total: number }) {
                         }}
                         style={{ width: Math.max(3, played * pps - 1) }}
                         className={`block h-full overflow-hidden rounded px-1.5 text-left text-[11px] whitespace-nowrap hover:brightness-125 ${
-                          i === p.index ? 'bg-accent font-semibold text-accent-ink' : i % 2 ? 'bg-[#2C2C36] text-text' : 'bg-[#34343F] text-text'
+                          i === p.index ? 'bg-accent font-semibold text-accent-ink' : i % 2 ? 'bg-panel-2 text-text' : 'bg-line text-text'
                         }`}
                       >
                         {played * pps > 24 ? `${i + 1}. ${t.displayTitle}` : ''}

@@ -25,6 +25,7 @@ import { tracksApi } from '../../services/tracks-api.ts';
 import { LyricsPanel, type LyricsPanelApi } from './LyricsPanel.tsx';
 import { Timeline } from './Timeline.tsx';
 import { useMediaQuery } from './useMediaQuery.ts';
+import { ThemeToggle } from '../../components/ThemeToggle.tsx';
 import { LayoutOverlay } from './LayoutOverlay.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
 import { VisualizerOverlay } from './VisualizerOverlay.tsx';
@@ -405,7 +406,7 @@ function Editor({ project }: { project: ProjectDetail }) {
 
         <aside
           aria-label="설정"
-          className={`${mobileView !== 'tracks' && !previewExpanded ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col bg-[#121216] lg:flex lg:max-w-[340px] lg:flex-[1_1_280px] lg:border-l lg:border-line`}
+          className={`${mobileView !== 'tracks' && !previewExpanded ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col bg-bar lg:flex lg:max-w-[340px] lg:flex-[1_1_280px] lg:border-l lg:border-line`}
         >
           <div role="tablist" aria-label="설정 패널" className="hidden gap-1 border-b border-line p-3 lg:flex">
             {(
@@ -421,7 +422,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                 aria-selected={tab === key}
                 onClick={() => openTab(key)}
                 className={`min-h-10 flex-1 rounded-lg text-[13px] font-semibold ${
-                  tab === key ? 'bg-[#2A2A34] text-text' : 'text-text-2 hover:text-text'
+                  tab === key ? 'bg-panel-2 text-text' : 'text-text-2 hover:text-text'
                 }`}
               >
                 {label}
@@ -468,7 +469,7 @@ function Editor({ project }: { project: ProjectDetail }) {
       </div>
 
       {/* 좁은 화면 아래 탭 바 */}
-      <nav aria-label="편집 패널" className="flex shrink-0 border-t border-line bg-[#111115] pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="편집 패널" className="flex shrink-0 border-t border-line bg-bar pb-[env(safe-area-inset-bottom)] lg:hidden">
         {(
           [
             ['tracks', lyricsMode ? '곡 · 가사' : '곡'],
@@ -533,7 +534,7 @@ function TopBar({
 }) {
   const err = titleError(state);
   return (
-    <header className="flex items-center gap-2 border-b sm:gap-3 border-line bg-[#111115] px-4 py-2.5 sm:px-5">
+    <header className="flex items-center gap-2 border-b sm:gap-3 border-line bg-bar px-4 py-2.5 sm:px-5">
       <Link to="/projects" className="flex min-h-11 min-w-11 items-center" aria-label="내 프로젝트로 돌아가기">
         <Logo compact />
       </Link>
@@ -557,6 +558,7 @@ function TopBar({
       <SaveIndicator state={state} dispatch={dispatch} tracksBusy={tracksBusy} />
       <div className="hidden flex-1 sm:block" />
       {render && isActiveRender(render.status) && <RenderChip job={render} projectId={state.projectId} />}
+      <ThemeToggle />
       {trackCount > 0 ? (
         // 편집기를 떠날 때 남은 변경은 keepalive 로 저장된다 (useAutosave, useProjectTracks)
         <Link
@@ -646,7 +648,7 @@ function SaveIndicator({ state, dispatch, tracksBusy }: { state: EditorState; di
   return (
     <span role="status" aria-live="polite" className={`flex shrink-0 items-center gap-2 whitespace-nowrap text-xs ${color}`}>
       {status === 'saved' && (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5FCB8A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-ok" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M5 12l5 5L20 7" />
         </svg>
       )}

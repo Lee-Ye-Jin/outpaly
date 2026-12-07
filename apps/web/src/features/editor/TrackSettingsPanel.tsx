@@ -147,7 +147,7 @@ export function TrackSettingsPanel({ pt, projectBackground, allowBackground = tr
         {pt.gain > 0 && <p className="text-xs text-text-3">미리듣기에서는 원래 크기까지만 커지고, MP4 에는 정확히 반영돼요.</p>}
       </Section>
 
-      <button type="button" onClick={onRemove} className="min-h-10 rounded-lg border border-[#4A2A22] text-sm text-[#FF9B85] hover:bg-[#4A2A22]/30">
+      <button type="button" onClick={onRemove} className="min-h-10 rounded-lg border border-danger-line text-sm text-danger hover:bg-danger-soft">
         {allowBackground ? '이 곡을 플레이리스트에서 빼기' : '이 곡 빼기 (가사는 남아요)'}
       </button>
       <p className="-mt-5 text-xs text-text-3">원본 파일은 내 음악에 남아요.</p>

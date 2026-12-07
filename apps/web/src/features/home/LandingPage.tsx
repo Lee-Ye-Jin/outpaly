@@ -1,8 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '../../components/Logo.tsx';
+import { ThemeToggle } from '../../components/ThemeToggle.tsx';
 import { ProjectCanvas } from '../render/ProjectCanvas.tsx';
 import { LYRICS_SAMPLE, LYRICS_SAMPLE_DURATION, PLAYLIST_SAMPLE } from './samples.ts';
+
+const STEPS: { title: string; body: string }[] = [
+  { title: '노래 올리기', body: 'MP3·WAV 파일을 올려요. 핸드폰에 있는 노래도 바로 올릴 수 있어요.' },
+  { title: '꾸미기', body: '가사 싱크·발음·번역을 넣고, 배경 이미지나 영상, 글꼴과 배치를 골라요. 타임라인에서 구간마다 배경도 바꿔요.' },
+  { title: 'MP4 만들기', body: '버튼 한 번이면 서버가 영상을 만들어요. 유튜브 설명란에 넣을 타임스탬프·출처 문구도 함께 복사해요.' }
+];
 
 const FEATURES: { title: string; body: string }[] = [
   { title: '가사 싱크 · 발음 · 번역', body: '원문, 발음, 번역을 한 줄씩 나란히 넣고 노래에 맞춰 싱크를 맞춰요.' },
@@ -48,6 +55,7 @@ export function LandingPage() {
           <Logo />
         </Link>
         <div className="flex-1" />
+        <ThemeToggle />
         <Link to="/login" className="flex min-h-11 items-center rounded-lg px-3 text-sm text-text-2 hover:bg-panel-2 hover:text-text">
           로그인
         </Link>
@@ -74,6 +82,28 @@ export function LandingPage() {
               로그인
             </Link>
           </div>
+        </section>
+
+        <section aria-labelledby="steps-title" className="flex flex-col gap-5">
+          <h2 id="steps-title" className="font-display text-2xl font-bold">
+            3단계로 끝나요
+          </h2>
+          <ol className="grid gap-3 md:grid-cols-3">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="flex gap-4 rounded-2xl border border-line bg-panel p-5">
+                <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent font-display text-lg font-bold text-accent-ink">
+                  {i + 1}
+                </span>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <h3 className="text-lg font-semibold">
+                    <span className="sr-only">{i + 1}단계: </span>
+                    {s.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-text-2">{s.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section aria-labelledby="kinds-title" className="flex flex-col gap-5">

@@ -380,7 +380,7 @@ export function LyricsPanel(p: Props) {
   return (
     <section
       aria-label="곡과 가사"
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-line bg-[#121216] lg:w-[360px] lg:flex-none lg:overflow-visible lg:border-r"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-line bg-bar lg:w-[360px] lg:flex-none lg:overflow-visible lg:border-r"
     >
       {/* 싱크 중에는 좁은 화면에서 곡 칸·도구를 숨겨 가사 목록 자리를 넓힌다 */}
       <div className={sync !== null ? 'hidden lg:block' : ''}>
@@ -428,7 +428,7 @@ export function LyricsPanel(p: Props) {
 
       {p.lines.length > 0 &&
         (sync === null ? (
-          <div className="mx-4 mb-2 flex flex-col gap-1.5 rounded-xl border border-line bg-[#16161B] p-3">
+          <div className="mx-4 mb-2 flex flex-col gap-1.5 rounded-xl border border-line bg-panel p-3">
             <button
               type="button"
               disabled={!p.track}
@@ -673,13 +673,13 @@ function LyricRow(props: {
       ref={setNodeRef}
       data-line={i}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`rounded-lg ${isDragging ? 'relative z-10 bg-[#22222B] shadow-lg' : ''} ${
+      className={`rounded-lg ${isDragging ? 'relative z-10 bg-panel-2 shadow-lg' : ''} ${
         props.status === 'next'
           ? 'bg-accent/15 ring-1 ring-accent'
           : props.status === 'screen'
-            ? 'bg-[#26262F]'
+            ? 'bg-panel-2'
             : props.selected
-              ? 'bg-[#1E1E25] ring-1 ring-line-strong'
+              ? 'bg-panel-2 ring-1 ring-line-strong'
               : ''
       }`}
     >
@@ -771,7 +771,7 @@ function LyricRow(props: {
             placeholder="발음 (예: 마지메니, 없으면 비워 두기)"
             onFocus={props.onFocusRow}
             onChange={(e) => props.onPronunciation(e.target.value)}
-            className="min-h-9 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-xs text-[#FFE066]/90 outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent lg:min-h-7"
+            className="min-h-9 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-xs text-pron outline-none placeholder:text-text-3 hover:border-line-strong focus:border-accent lg:min-h-7"
           />
           <input
             value={props.line.translation}
@@ -853,7 +853,7 @@ function RowButton(props: { onClick: () => void; children: ReactNode; disabled?:
         props.primary
           ? 'bg-accent font-semibold text-accent-ink hover:brightness-110'
           : props.danger
-            ? 'border border-[#4A2A22] text-[#FF9B85] hover:bg-[#4A2A22]/30'
+            ? 'border border-danger-line text-danger hover:bg-danger-soft'
             : 'border border-line-strong hover:bg-panel-2'
       }`}
     >
@@ -928,7 +928,7 @@ function SyncBox(props: {
   const current = props.onScreen >= 0 ? props.lines[props.onScreen] : undefined;
   return (
     <div
-      className="sticky top-0 z-10 mx-4 mb-2 flex flex-col gap-2 rounded-xl border border-accent/60 bg-[#1E1712] p-3 lg:static"
+      className="sticky top-0 z-10 mx-4 mb-2 flex flex-col gap-2 rounded-xl border border-accent/60 bg-warn-soft p-3 lg:static"
       role="group"
       aria-label="싱크 맞추기"
     >
@@ -945,14 +945,14 @@ function SyncBox(props: {
               role="radio"
               aria-checked={props.rate === r}
               onClick={() => props.onRate(r)}
-              className={`min-h-7 rounded px-1.5 tabular-nums ${props.rate === r ? 'bg-[#3A2A20] text-text' : 'text-text-3 hover:text-text'}`}
+              className={`min-h-7 rounded px-1.5 tabular-nums ${props.rate === r ? 'bg-warn-soft text-text' : 'text-text-3 hover:text-text'}`}
             >
               {r}x
             </button>
           ))}
         </span>
       </div>
-      <div className="rounded-lg bg-black/25 px-2.5 py-2">
+      <div className="rounded-lg bg-panel-2 px-2.5 py-2">
         <p className="text-[11px] text-text-3">지금 화면 (미리보기와 같음)</p>
         <p className="truncate text-[13px] text-text-2">{current ? current.text || '(간주)' : '(첫 줄 전)'}</p>
       </div>
@@ -1123,7 +1123,7 @@ function SongSlot(p: Props) {
 
   if (p.track) {
     return (
-      <div className="mx-4 mt-4 flex items-center gap-3 rounded-xl border border-line bg-[#16161B] p-3">
+      <div className="mx-4 mt-4 flex items-center gap-3 rounded-xl border border-line bg-panel p-3">
         <svg
           width="20"
           height="20"
@@ -1174,8 +1174,8 @@ function SongSlot(p: Props) {
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        className={`flex items-center gap-3 rounded-xl border-[1.5px] border-dashed p-4 text-left text-[#C9C8CF] transition disabled:opacity-60 ${
-          dragOver ? 'border-accent bg-accent/10' : 'border-line-strong bg-[#16161B] hover:border-text-3'
+        className={`flex items-center gap-3 rounded-xl border-[1.5px] border-dashed p-4 text-left text-text-2 transition disabled:opacity-60 ${
+          dragOver ? 'border-accent bg-accent/10' : 'border-line-strong bg-panel hover:border-text-3'
         }`}
       >
         <svg

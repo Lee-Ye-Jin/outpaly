@@ -124,7 +124,7 @@ export function ExportPage() {
 
   return (
     <div className="min-h-screen">
-      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-5">
+      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-bar px-4 py-2.5 sm:px-5">
         <Link to="/projects" className="flex min-h-11 min-w-11 items-center" aria-label="내 프로젝트로 돌아가기">
           <Logo />
         </Link>
@@ -261,7 +261,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function Progress({ job, onCancel, busy }: { job: RenderJobDto; onCancel: () => void; busy: boolean }) {
   const at = STEPS.indexOf(job.status);
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-[#2A2A33] bg-[#1A1A20] p-5">
+    <div className="flex flex-col gap-4 rounded-xl border border-line bg-panel-2 p-5">
       <ol aria-label="렌더링 단계" className="flex flex-wrap gap-2">
         {STEPS.map((s, i) => {
           const state = i < at ? 'done' : i === at ? 'now' : 'todo';
@@ -270,10 +270,10 @@ function Progress({ job, onCancel, busy }: { job: RenderJobDto; onCancel: () => 
               key={s}
               aria-current={state === 'now' ? 'step' : undefined}
               className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium ${
-                state === 'now' ? 'bg-[#3A2418] text-warn' : state === 'done' ? 'bg-[#1C2A22] text-ok' : 'bg-[#22222B] text-text-3'
+                state === 'now' ? 'bg-warn-soft text-warn' : state === 'done' ? 'bg-ok-soft text-ok' : 'bg-panel-2 text-text-3'
               }`}
             >
-              <span aria-hidden className={`size-2 rounded-full ${state === 'now' ? 'bg-accent' : state === 'done' ? 'bg-[#5FCB8A]' : 'bg-[#4A4A55]'}`} />
+              <span aria-hidden className={`size-2 rounded-full ${state === 'now' ? 'bg-accent' : state === 'done' ? 'bg-ok' : 'bg-line-strong'}`} />
               {RENDER_STATUS_LABEL[s]}
             </li>
           );
@@ -292,7 +292,7 @@ function Progress({ job, onCancel, busy }: { job: RenderJobDto; onCancel: () => 
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="min-h-9 rounded-lg border border-[#4A2A22] px-3.5 text-[13px] text-[#FF9B85] hover:bg-[#4A2A22]/30 disabled:opacity-50"
+          className="min-h-9 rounded-lg border border-danger-line px-3.5 text-[13px] text-danger hover:bg-danger-soft disabled:opacity-50"
         >
           취소
         </button>
@@ -304,8 +304,8 @@ function Progress({ job, onCancel, busy }: { job: RenderJobDto; onCancel: () => 
 function Done({ job }: { job: RenderJobDto }) {
   const out = job.output!;
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#22432F] bg-[#13241C] p-5">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8FE0B2" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-ok-line bg-ok-soft p-5">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-ok" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <circle cx="12" cy="12" r="9" />
         <path d="M8 12l3 3 5-6" />
       </svg>
@@ -360,7 +360,7 @@ function CopyBlock({ title, hint, text, empty }: { title: string; hint: string; 
         </button>
       </div>
       <p className="text-xs text-text-2">{hint}</p>
-      <pre className="m-0 min-h-24 rounded-[10px] border border-[#2A2A33] bg-ink p-3.5 font-sans text-[13px] leading-7 whitespace-pre-wrap text-[#E4E3E8] tabular-nums">
+      <pre className="m-0 min-h-24 rounded-[10px] border border-line bg-ink p-3.5 font-sans text-[13px] leading-7 whitespace-pre-wrap text-text tabular-nums">
         {text ?? empty}
       </pre>
     </div>

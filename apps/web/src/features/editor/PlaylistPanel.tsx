@@ -51,7 +51,7 @@ export function PlaylistPanel(p: Props) {
   }
 
   return (
-    <section aria-label="플레이리스트" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-line bg-[#121216] lg:max-w-[340px] lg:flex-[1_1_280px] lg:overflow-visible lg:border-r">
+    <section aria-label="플레이리스트" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-line bg-bar lg:max-w-[340px] lg:flex-[1_1_280px] lg:overflow-visible lg:border-r">
       <div className="flex items-baseline justify-between px-5 pt-5 pb-3">
         <h2 className="text-[15px] font-semibold">플레이리스트</h2>
         <span className="text-xs text-text-2">{p.tracks.length}곡</span>
@@ -68,8 +68,8 @@ export function PlaylistPanel(p: Props) {
           }}
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
-          className={`flex items-center gap-3 rounded-xl border-[1.5px] border-dashed p-3 text-left lg:p-4 text-[#C9C8CF] transition disabled:cursor-not-allowed disabled:opacity-50 ${
-            dragOver ? 'border-accent bg-accent/10' : 'border-line-strong bg-[#16161B] hover:border-text-3'
+          className={`flex items-center gap-3 rounded-xl border-[1.5px] border-dashed p-3 text-left lg:p-4 text-text-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            dragOver ? 'border-accent bg-accent/10' : 'border-line-strong bg-panel hover:border-text-3'
           }`}
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A5C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -192,7 +192,7 @@ function SortableTrack(p: { track: ProjectTrackDoc; index: number; selected: boo
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`flex items-center gap-1 rounded-[10px] border ${isDragging ? 'relative z-10 shadow-lg' : ''} ${
-        p.selected ? 'border-[#4A3328] bg-[#22222B]' : 'border-transparent hover:bg-[#1A1A21]'
+        p.selected ? 'border-warn-line bg-panel-2' : 'border-transparent hover:bg-panel-2'
       }`}
     >
       <button
@@ -204,7 +204,7 @@ function SortableTrack(p: { track: ProjectTrackDoc; index: number; selected: boo
         {...listeners}
       >
         <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden>
-          <g fill="#5A5A66">
+          <g fill="currentColor" className="text-text-3">
             <circle cx="3" cy="3" r="1.4" /><circle cx="9" cy="3" r="1.4" /><circle cx="3" cy="8" r="1.4" />
             <circle cx="9" cy="8" r="1.4" /><circle cx="3" cy="13" r="1.4" /><circle cx="9" cy="13" r="1.4" />
           </g>

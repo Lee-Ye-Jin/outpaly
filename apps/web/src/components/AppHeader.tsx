@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { useAuth } from '../features/auth/AuthContext.tsx';
 import { Logo } from './Logo.tsx';
+import { ThemeToggle } from './ThemeToggle.tsx';
 
 // end: "/" 는 모든 주소의 앞부분이라 정확히 일치할 때만 켠다
 const NAV = [
@@ -20,11 +21,12 @@ export function AppHeader() {
   async function onLogout() {
     setPending(true);
     await logout();
-    navigate('/login', { replace: true });
+    // 로그아웃하면 서비스 소개(첫 화면)로
+    navigate('/', { replace: true });
   }
 
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-6">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-bar px-4 py-2.5 sm:px-6">
       <Link to="/" className="flex min-h-11 items-center" aria-label="OutPaly 홈">
         <Logo withTagline />
       </Link>
@@ -49,6 +51,7 @@ export function AppHeader() {
           <span className="hidden max-w-[16rem] truncate text-sm text-text-2 sm:inline" title={user.email}>
             {user.displayName ?? user.email}
           </span>
+          <ThemeToggle />
           <button
             type="button"
             onClick={onLogout}
@@ -57,6 +60,12 @@ export function AppHeader() {
           >
             로그아웃
           </button>
+        </>
+      )}
+      {!user && (
+        <>
+          <div className="flex-1" />
+          <ThemeToggle />
         </>
       )}
     </header>
