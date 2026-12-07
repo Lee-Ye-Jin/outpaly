@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type R
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AUDIO_ACCEPT_ATTR, MAX_LYRIC_LINES, effectiveBackground, type LyricLine, type ProjectSettings, type ProjectTrackDoc } from '@outpaly/shared';
+import { AUDIO_ACCEPT_ATTR, MAX_LYRIC_LINES, PRONOUNCE_LANG_LABEL, effectiveBackground, type LyricLine, type ProjectSettings, type ProjectTrackDoc } from '@outpaly/shared';
 import {
   activeLyricIndex,
   clearLyricTimesFrom,
@@ -298,7 +298,7 @@ export function LyricsPanel(p: Props) {
     setPronouncing(true);
     setNotice(null);
     try {
-      const { pronunciations } = await lyricsApi.pronounce({ texts: p.lines.map((l) => l.text) });
+      const { pronunciations, lang } = await lyricsApi.pronounce({ texts: p.lines.map((l) => l.text) });
       let filled = 0;
       const next = p.lines.map((l, i) => {
         const auto = pronunciations[i] ?? '';
@@ -309,8 +309,8 @@ export function LyricsPanel(p: Props) {
       if (filled > 0) change(next);
       setNotice(
         filled > 0
-          ? `${filled}줄의 발음을 채웠어요. 한자는 문맥에 따라 읽기가 틀릴 수 있으니 확인해 주세요. (이미 쓴 발음은 그대로 뒀어요)`
-          : '채울 줄이 없어요. 지금은 일본어 가사만 자동으로 만들 수 있고, 이미 쓴 발음은 건드리지 않아요.'
+          ? `${lang ? PRONOUNCE_LANG_LABEL[lang] + '로 읽어서 ' : ''}${filled}줄의 발음을 채웠어요. ${lang === 'zh' ? '여러 소리로 읽는 글자(다음자)는' : '한자는'} 문맥에 따라 틀릴 수 있으니 확인해 주세요. (이미 쓴 발음은 그대로 뒀어요)`
+          : '채울 줄이 없어요. 일본어·중국어 가사를 자동으로 만들 수 있고, 이미 쓴 발음은 건드리지 않아요.'
       );
     } catch (e) {
       setNotice(e instanceof ApiRequestError ? e.message : '발음을 만들지 못했어요.');

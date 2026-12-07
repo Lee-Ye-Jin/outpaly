@@ -179,11 +179,20 @@ export const LyricLine = z.object({
 export type LyricLine = z.infer<typeof LyricLine>;
 
 /** 가사 발음 자동 생성 요청: 가사 줄 원문들 (최대 500줄) */
-export const PronounceLyricsInput = z.object({ texts: z.array(z.string().max(200)).min(1).max(MAX_LYRIC_LINES) });
+export const PRONOUNCE_LANGS = ['ja', 'zh'] as const;
+export type PronounceLang = (typeof PRONOUNCE_LANGS)[number];
+export const PRONOUNCE_LANG_LABEL: Record<PronounceLang, string> = { ja: '일본어', zh: '중국어' };
+/** lang: auto = 가사 전체를 보고 고른다 (가나가 있으면 일본어, 한자만 있으면 중국어) */
+export const PronounceLyricsInput = z.object({
+  texts: z.array(z.string().max(200)).min(1).max(MAX_LYRIC_LINES),
+  lang: z.enum(['auto', ...PRONOUNCE_LANGS]).default('auto')
+});
 export type PronounceLyricsInput = z.input<typeof PronounceLyricsInput>;
 export interface PronounceLyricsResponse {
-  /** texts 와 같은 순서. 일본어가 없는 줄은 빈 문자열 */
+  /** texts 와 같은 순서. 그 언어가 없는 줄은 빈 문자열 */
   pronunciations: string[];
+  /** 실제로 쓴 언어. 일본어·중국어가 없으면 null */
+  lang: PronounceLang | null;
 }
 
 export const LyricsTransition = z.enum(['none', 'fade', 'slide']);

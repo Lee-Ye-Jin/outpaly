@@ -40,3 +40,44 @@ describe('POST /api/lyrics/pronounce', () => {
     expect((await request(app).post('/api/lyrics/pronounce').send({ texts: ['君'] })).status).toBe(401);
   }, 30_000);
 });
+
+describe('중국어 → 한글 (외래어 표기법)', () => {
+  it('병음 음절을 표기법대로 바꾼다', async () => {
+    const { pinyinSyllableToHangul: p } = await import('./modules/lyrics/pronounce-zh.ts');
+    const table: Record<string, string> = {
+      wo: '워', ai: '아이', yue: '웨', liang: '량', zhong: '중', guo: '궈', xie: '셰', xue: '쉐', qu: '취', shi: '스', ri: '르', si: '쓰',
+      zi: '쯔', ci: '츠', jiu: '주', jian: '젠', xiang: '샹', dui: '두이', wei: '웨이', wen: '원', yuan: '위안', quan: '취안', lv: '뤼', er: '얼',
+      dou: '더우', tian: '톈', bie: '볘', shuang: '솽', weng: '웡', yong: '융'
+    };
+    for (const [py, hangul] of Object.entries(table)) expect(p(py), py).toBe(hangul);
+  });
+
+  it('문장: 다음자는 낱말에 맞게, 문장부호는 빼고, 영어는 그대로', async () => {
+    const { chineseToHangul } = await import('./modules/lyrics/pronounce-zh.ts');
+    expect(chineseToHangul('我爱你，月亮代表我的心')).toBe('워 아이 니 웨 량 다이 뱌오 워 더 신');
+    expect(chineseToHangul('银行')).toBe('인 항');
+    expect(chineseToHangul('长城')).toBe('창 청');
+    expect(chineseToHangul('Hello 你好')).toBe('Hello 니 하오');
+    expect(chineseToHangul('Hello')).toBe('');
+  });
+
+  it('언어 자동 판별: 가나가 있으면 일본어, 한자만 있으면 중국어', async () => {
+    const { createApp } = await import('./app.ts');
+    const { signedInAgent } = await import('../test/helpers.ts');
+    const { detectLyricsLang } = await import('./modules/lyrics/lyrics.routes.ts');
+    expect(detectLyricsLang(['東京', '君が好き'])).toBe('ja');
+    expect(detectLyricsLang(['我爱你', 'Hello'])).toBe('zh');
+    expect(detectLyricsLang(['Hello', '안녕'])).toBeNull();
+
+    const { agent } = await signedInAgent(createApp());
+    const zh = await agent.post('/api/lyrics/pronounce').send({ texts: ['我爱你', 'la la la'] }).expect(200);
+    expect(zh.body).toEqual({ pronunciations: ['워 아이 니', ''], lang: 'zh' });
+    // 한자만 있는 일본어 줄: 다른 줄에 가나가 있으면 일본어로 읽는다
+    const ja = await agent.post('/api/lyrics/pronounce').send({ texts: ['東京', '君が好き'] }).expect(200);
+    expect(ja.body.lang).toBe('ja');
+    expect(ja.body.pronunciations[0]).toBe('토쿄');
+    // 직접 고르면 그 언어로
+    const forced = await agent.post('/api/lyrics/pronounce').send({ texts: ['東京'], lang: 'zh' }).expect(200);
+    expect(forced.body).toEqual({ pronunciations: ['둥 징'], lang: 'zh' });
+  }, 30_000);
+});
