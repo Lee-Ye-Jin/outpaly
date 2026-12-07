@@ -1,0 +1,29 @@
+# OutPaly 웹 서버: 정적 파일(React) + /api 를 API 로 넘김.
+# SITE_ADDRESS 예:
+#   :80                          → HTTPS 없이 (Cloudflare Tunnel 뒤, 또는 처음 시험할 때)
+#   outpaly.example.com          → 도메인이 이 서버를 가리키면 Caddy 가 HTTPS 인증서를 자동으로 받는다
+#   203-0-113-7.sslip.io         → 도메인 없이 IP 로 HTTPS (sslip.io 무료 이름)
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# API (업로드 파일도 /api/storage 로 받는다. 크기 제한은 API 가 검사한다)
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+
+	# 화면: 해시가 붙은 파일은 오래 캐시, index.html 은 늘 새로
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		header /index.html Cache-Control "no-cache"
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+	}
+}

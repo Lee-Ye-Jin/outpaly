@@ -1,0 +1,10 @@
+# 이미지에 넣지 않는 것: 비밀(.env), 업로드 파일(.storage), 설치물, 테스트 산출물
+.env
+.env.*
+!.env.example
+.storage
+**/node_modules
+**/dist
+tools/mobile-check/out
+spikes
+.git

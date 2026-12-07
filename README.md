@@ -2,6 +2,8 @@
 
 **Create. Mix. Play.** 음악 파일과 배경 이미지로 유튜브용 플레이리스트 영상(MP4)을 만드는 웹 서비스.
 
+> 배포(인터넷에 올리기): [deploy/README.md](deploy/README.md) — 무료 선택지, Docker 구성, 확인용 스모크 테스트
+
 ## 구조
 
 ```
