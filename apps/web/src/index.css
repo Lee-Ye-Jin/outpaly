@@ -24,6 +24,9 @@
 
 html,
 body {
+  /* 한국어는 낱말 단위로 줄을 바꾼다 ('나와/요'처럼 글자 중간에서 끊기지 않게). 아주 긴 낱말만 중간에서 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
   background: var(--color-ink);
   color: var(--color-text);
   font-family: var(--font-sans);

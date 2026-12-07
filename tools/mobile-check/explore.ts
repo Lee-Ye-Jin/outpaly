@@ -120,6 +120,16 @@ async function main() {
     const ctx = await browser.newContext({ ...target.device, storageState, baseURL: BASE });
     await ctx.addInitScript('window.__name = (f) => f;');
     const page = await ctx.newPage();
+    // 로그인 전 첫 화면 (설명 페이지)
+    const guest = await browser.newContext({ ...target.device, baseURL: BASE });
+    const gp = await guest.newPage();
+    await gp.goto('/', { waitUntil: 'networkidle' });
+    await snap(gp, '로그인전-첫화면');
+    await gp.evaluate(() => window.scrollBy(0, 900));
+    await snap(gp, '로그인전-아래');
+    await gp.evaluate(() => window.scrollBy(0, 1800));
+    await snap(gp, '로그인전-더아래');
+    await guest.close();
     page.on('pageerror', (e) => console.log('pageerror', e.message));
 
     // ---- 가사 영상 편집기 ----
@@ -149,6 +159,14 @@ async function main() {
     const nav = page.getByRole('navigation', { name: '편집 패널' });
     await nav.getByRole('button', { name: '디자인', exact: true }).tap();
     await snap(page, '가사-디자인');
+    // 디자인 탭에서 타임라인을 펼쳤다 접어도 디자인 탭에 그대로 있어야 한다
+    const tl2 = page.getByRole('button', { name: /^타임라인/ }).first();
+    await tl2.tap();
+    await snap(page, '가사-디자인-타임라인-펼침');
+    await tl2.tap();
+    const pressed = await nav.getByRole('button', { name: '디자인', exact: true }).getAttribute('aria-pressed');
+    if (pressed !== 'true') console.log('[문제] 타임라인을 펼쳤다 접으니 디자인 탭에서 벗어남');
+    await snap(page, '가사-디자인-타임라인-접음');
     await scrollMain(page, 800);
     await snap(page, '가사-디자인-아래');
     // 미리보기 크게

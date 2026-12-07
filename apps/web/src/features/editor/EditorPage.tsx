@@ -231,7 +231,7 @@ function Editor({ project }: { project: ProjectDetail }) {
       : player.index >= 0
         ? player.index
         : selectedIndex;
-  // 타임라인: 넓은 화면은 재생 막대 아래 고정, 좁은 화면(핸드폰)은 곡·가사 탭 위에 접었다 펴는 칸으로 (고정하면 패널 자리가 없어진다)
+  // 타임라인: 넓은 화면은 재생 막대 아래 늘, 좁은 화면(핸드폰)은 재생 줄의 버튼으로 펼쳤을 때만 (늘 펼쳐 두면 패널 자리가 없어진다)
   const timeline = (
     <Timeline
       doc={previewDoc}
@@ -268,7 +268,6 @@ function Editor({ project }: { project: ProjectDetail }) {
       <div className="flex min-h-0 flex-1 flex-col phone-land:flex-row lg:flex-row lg:items-stretch">
         {/* 넓은 화면에서는 이 감싸개가 없는 것처럼(contents) 동작한다 */}
         <div className={`${mobileView === 'tracks' && !previewExpanded ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col lg:contents`}>
-        {!isDesktop && docs.length > 0 && timelineOpen && <div className="flex-none border-b border-line px-3 pt-1 pb-2">{timeline}</div>}
         {lyricsMode ? (
           <LyricsPanel
             apiRef={lyricsApi}
@@ -389,14 +388,8 @@ function Editor({ project }: { project: ProjectDetail }) {
                   <button
                     type="button"
                     aria-expanded={timelineOpen}
-                    onClick={() => {
-                      // 타임라인은 곡·가사 탭 위에 펼쳐진다
-                      if (!timelineOpen) {
-                        setMobileView('tracks');
-                        setPreviewExpanded(false);
-                      }
-                      setTimelineOpen(!timelineOpen);
-                    }}
+                    // 보고 있던 탭은 그대로 두고, 재생 줄 바로 아래에 펼친다
+                    onClick={() => setTimelineOpen(!timelineOpen)}
                     className={`flex min-h-10 shrink-0 items-center gap-1 rounded-lg border px-3 text-xs font-semibold ${timelineOpen ? 'border-accent text-accent' : 'border-line-strong text-text-2'}`}
                   >
                     타임라인
@@ -405,7 +398,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                 ) : undefined
               }
             >
-              {isDesktop && timeline}
+              {(isDesktop || (timelineOpen && docs.length > 0)) && timeline}
             </Transport>
           </div>
         </section>
