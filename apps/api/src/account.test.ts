@@ -63,7 +63,7 @@ describe('계정 설정', () => {
     expect(await prisma.track.count({ where: { userId } })).toBe(0);
     for (const k of keys) expect(await files.stat(k)).toBeNull();
     // 같은 이메일로 다시 가입할 수 있다
-    expect((await request(app).post('/api/auth/register').send({ email, password: PASSWORD })).status).toBe(201);
+    expect((await request(app).post('/api/auth/register').send({email, password: PASSWORD, agreeTerms: true, agreePrivacy: true, agreeAge: true })).status).toBe(201);
   });
 
   it('로그인하지 않으면 401', async () => {

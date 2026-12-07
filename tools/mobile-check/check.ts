@@ -107,7 +107,7 @@ async function main() {
   const reports: PageReport[] = [];
 
   try {
-    await ok(await api.post('/api/auth/register', { data: { email, password } }), '가입');
+    await ok(await api.post('/api/auth/register', { data: {email, password, agreeTerms: true, agreePrivacy: true, agreeAge: true } }), '가입');
     // 이 스크립트가 만든 테스트 계정: 업로드 권리 동의 (동의 전에는 업로드가 막힌다)
     await ok(await api.post('/api/auth/upload-consent', { data: { version: 1 } }), '업로드 동의');
     const tag = Date.now().toString(36);

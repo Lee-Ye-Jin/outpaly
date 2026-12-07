@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '../../components/Logo.tsx';
 import { ThemeToggle } from '../../components/ThemeToggle.tsx';
+import { SiteFooter } from '../../components/SiteFooter.tsx';
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
@@ -27,6 +28,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
         </main>
       </div>
     </div>
+    <SiteFooter />
     </div>
   );
 }

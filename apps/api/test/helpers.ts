@@ -18,7 +18,7 @@ type Agent = ReturnType<typeof request.agent>;
 export async function signedInAgent(app: Express, label = 'user', opts: { consent?: boolean } = {}) {
   const email = `${label}-${run}-${++seq}@test.outpaly`;
   const agent = request.agent(app);
-  const res = await agent.post('/api/auth/register').send({ email, password: 'correct horse battery' });
+  const res = await agent.post('/api/auth/register').send({email, password: 'correct horse battery', agreeTerms: true, agreePrivacy: true, agreeAge: true });
   expect(res.status).toBe(201);
   if (opts.consent !== false) expect((await agent.post('/api/auth/upload-consent').send({ version: UPLOAD_CONSENT_VERSION })).status).toBe(200);
   return { agent, email, userId: res.body.user.id as string };

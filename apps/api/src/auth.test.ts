@@ -2,12 +2,14 @@
 
 import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { LEGAL_VERSION } from '@outpaly/shared';
 import { createApp } from './app.ts';
 import { prisma } from './lib/prisma.ts';
 import { SESSION_COOKIE, hashToken } from './modules/auth/session.ts';
 
 const app = createApp();
 const ORIGIN = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
+const AGREE = { agreeTerms: true, agreePrivacy: true, agreeAge: true };
 const run = Date.now().toString(36);
 const emailA = `a-${run}@test.outpaly`;
 const emailB = `b-${run}@test.outpaly`;
@@ -22,7 +24,7 @@ function sessionCookie(res: request.Response): string | undefined {
 
 async function signup(email: string) {
   const agent = request.agent(app);
-  const res = await agent.post('/api/auth/register').set('Origin', ORIGIN).send({ email, password: PW });
+  const res = await agent.post('/api/auth/register').set('Origin', ORIGIN).send({ email, password: PW, ...AGREE });
   expect(res.status).toBe(201);
   return agent;
 }
@@ -31,7 +33,7 @@ describe('회원가입', () => {
   it('가입하면 201 과 HttpOnly·SameSite=Lax 세션 쿠키를 준다', async () => {
     const res = await request(app)
       .post('/api/auth/register')
-      .send({ email: `  New-${run}@Test.Outpaly `, password: PW, displayName: '예진' });
+      .send({ email: `  New-${run}@Test.Outpaly `, password: PW, displayName: '예진', ...AGREE });
     expect(res.status).toBe(201);
     expect(res.body.user).toMatchObject({ email: `new-${run}@test.outpaly`, displayName: '예진' });
     expect(res.body.user).not.toHaveProperty('passwordHash');
@@ -43,7 +45,7 @@ describe('회원가입', () => {
   });
 
   it('비밀번호는 argon2id 해시로 저장되고, 세션 토큰은 원문이 아니라 해시로 저장된다', async () => {
-    const res = await request(app).post('/api/auth/register').send({ email: `hash-${run}@test.outpaly`, password: PW });
+    const res = await request(app).post('/api/auth/register').send({ email: `hash-${run}@test.outpaly`, password: PW, ...AGREE });
     const user = await prisma.user.findUniqueOrThrow({ where: { email: `hash-${run}@test.outpaly` } });
     expect(user.passwordHash.startsWith('$argon2id$')).toBe(true);
     expect(user.passwordHash).not.toContain(PW);
@@ -55,13 +57,25 @@ describe('회원가입', () => {
 
   it('같은 이메일로 다시 가입하면 409', async () => {
     await signup(`dup-${run}@test.outpaly`);
-    const res = await request(app).post('/api/auth/register').send({ email: `DUP-${run}@test.outpaly`, password: PW });
+    const res = await request(app).post('/api/auth/register').send({ email: `DUP-${run}@test.outpaly`, password: PW, ...AGREE });
     expect(res.status).toBe(409);
     expect(res.body.error).toMatchObject({ code: 'EMAIL_TAKEN', field: 'email' });
   });
 
+  it('필수 동의(약관·개인정보·만 14세)가 없으면 400, 있으면 동의한 버전·시각을 기록한다', async () => {
+    const email = `agree-${run}@test.outpaly`;
+    const missing = await request(app).post('/api/auth/register').send({ email, password: PW, agreeTerms: true, agreePrivacy: true });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error).toMatchObject({ code: 'VALIDATION', field: 'agreeAge' });
+    expect((await request(app).post('/api/auth/register').send({ email, password: PW, ...AGREE, agreeTerms: false })).status).toBe(400);
+    await request(app).post('/api/auth/register').send({ email, password: PW, ...AGREE }).expect(201);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.termsVersion).toBe(LEGAL_VERSION);
+    expect(user.termsAgreedAt).toBeInstanceOf(Date);
+  });
+
   it('짧은 비밀번호는 400 과 어느 칸이 틀렸는지 알려준다', async () => {
-    const res = await request(app).post('/api/auth/register').send({ email: `short-${run}@test.outpaly`, password: '1234' });
+    const res = await request(app).post('/api/auth/register').send({ email: `short-${run}@test.outpaly`, password: '1234', ...AGREE });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatchObject({ code: 'VALIDATION', field: 'password' });
   });

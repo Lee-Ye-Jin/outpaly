@@ -94,7 +94,7 @@ async function main() {
   const trackIds: string[] = [];
   const projectIds: string[] = [];
   try {
-    await ok(await api.post('/api/auth/register', { data: { email, password } }), '가입');
+    await ok(await api.post('/api/auth/register', { data: {email, password, agreeTerms: true, agreePrivacy: true, agreeAge: true } }), '가입');
     await ok(await api.post('/api/auth/upload-consent', { data: { version: 1 } }), '업로드 동의');
     const tag = Date.now().toString(36);
     trackIds.push(await uploadTrack(api, `[확인용] 긴 제목의 노래 이름이 여기에 들어갑니다 ${tag}`, 60));
@@ -136,6 +136,12 @@ async function main() {
     await snap(gp, '로그인전-더아래');
     await gp.goto('/login', { waitUntil: 'networkidle' });
     await snap(gp, '로그인화면');
+    await gp.goto('/signup', { waitUntil: 'networkidle' });
+    await snap(gp, '가입화면');
+    await gp.evaluate(() => window.scrollBy(0, 600));
+    await snap(gp, '가입화면-아래');
+    await gp.goto('/privacy', { waitUntil: 'networkidle' });
+    await snap(gp, '개인정보처리방침');
     await guest.close();
     page.on('pageerror', (e) => console.log('pageerror', e.message));
 

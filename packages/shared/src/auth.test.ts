@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+const AGREE = { agreeTerms: true, agreePrivacy: true, agreeAge: true } as const;
 import { LoginInput, RegisterInput } from './auth.ts';
 
 describe('auth 입력 검증', () => {
   it('이메일을 공백 제거·소문자로 정규화한다', () => {
-    const r = RegisterInput.parse({ email: '  Yejin@Example.COM ', password: 'abcdefgh' });
+    const r = RegisterInput.parse({ email: '  Yejin@Example.COM ', password: 'abcdefgh', ...AGREE });
     expect(r.email).toBe('yejin@example.com');
     expect(r.displayName).toBeUndefined();
   });
@@ -20,7 +21,7 @@ describe('auth 입력 검증', () => {
   });
 
   it('빈 이름은 undefined 로 바꾼다', () => {
-    expect(RegisterInput.parse({ email: 'a@b.co', password: 'abcdefgh', displayName: '   ' }).displayName).toBeUndefined();
+    expect(RegisterInput.parse({ email: 'a@b.co', password: 'abcdefgh', displayName: '   ', ...AGREE }).displayName).toBeUndefined();
   });
 
   it('로그인은 비밀번호 길이 규칙을 강제하지 않는다 (기존 사용자 보호)', () => {

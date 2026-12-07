@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'reac
 import { Link, useNavigate } from 'react-router';
 import { DELETE_ACCOUNT_PHRASE, PASSWORD_MIN, type StorageUsage } from '@outpaly/shared';
 import { AppHeader } from '../../components/AppHeader.tsx';
+import { SiteFooter } from '../../components/SiteFooter.tsx';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { ApiRequestError, authApi } from '../../services/api.ts';
 import { trashApi } from '../../services/trash-api.ts';
@@ -50,6 +51,7 @@ export function SettingsPage() {
         <StorageSection />
         <DeleteSection />
       </main>
+      <SiteFooter />
     </div>
   );
 }

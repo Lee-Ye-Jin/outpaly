@@ -65,7 +65,7 @@ async function main() {
   const projectIds: string[] = [];
   const viewport = { width: 1440, height: 900 };
   try {
-    await ok(await api.post('/api/auth/register', { data: { email, password } }), '가입');
+    await ok(await api.post('/api/auth/register', { data: {email, password, agreeTerms: true, agreePrivacy: true, agreeAge: true } }), '가입');
     await ok(await api.post('/api/auth/upload-consent', { data: { version: 1 } }), '업로드 동의');
     const tag = Date.now().toString(36);
     trackIds.push(await uploadTrack(api, `[확인용] 첫 곡 ${tag}`, 40));
@@ -99,6 +99,18 @@ async function main() {
     await snap(gp, '설명페이지', true);
     await gp.goto('/login', { waitUntil: 'networkidle' });
     await snap(gp, '로그인');
+    await gp.goto('/signup', { waitUntil: 'networkidle' });
+    await gp.getByLabel('이메일').fill(`guest-${Date.now()}@example.test`);
+    await gp.getByLabel('비밀번호', { exact: true }).fill('some long password');
+    await gp.getByRole('button', { name: '가입하기' }).click();
+    await snap(gp, '가입-동의없이');
+    console.log((await gp.getByText('이용약관에 동의해 주세요.').count()) ? '[확인] 동의 없이 가입 막힘' : '[문제] 동의 오류가 안 보임');
+    await gp.getByLabel('모두 동의해요').check();
+    await snap(gp, '가입-모두동의');
+    await gp.goto('/terms', { waitUntil: 'networkidle' });
+    await snap(gp, '이용약관', true);
+    await gp.goto('/privacy', { waitUntil: 'networkidle' });
+    await snap(gp, '개인정보처리방침', true);
     await guest.close();
 
     // 로그인 후

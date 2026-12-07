@@ -4,6 +4,7 @@ import { UploadConsentProvider } from './features/auth/UploadConsent.tsx';
 import { GuestOnly, RequireAuth } from './features/auth/RouteGuards.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { HomeRoute } from './features/home/HomeRoute.tsx';
+import { LegalPage } from './features/legal/LegalPage.tsx';
 import { SettingsPage } from './features/settings/SettingsPage.tsx';
 import { SignupPage } from './features/auth/SignupPage.tsx';
 import { DashboardPage } from './features/projects/DashboardPage.tsx';
@@ -35,6 +36,8 @@ export function App() {
             <Route path="/signup" element={<SignupPage />} />
           </Route>
           <Route path="/" element={<HomeRoute />} />
+          <Route path="/terms" element={<LegalPage doc="terms" />} />
+          <Route path="/privacy" element={<LegalPage doc="privacy" />} />
           <Route element={<RequireAuth />}>
             <Route path="/projects" element={<DashboardPage />} />
             <Route path="/projects/:id" element={<EditorPage />} />

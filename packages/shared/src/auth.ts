@@ -17,9 +17,18 @@ export const NewPassword = z
   .min(PASSWORD_MIN, { error: `비밀번호는 ${PASSWORD_MIN}자 이상이어야 해요.` })
   .max(PASSWORD_MAX, { error: `비밀번호는 ${PASSWORD_MAX}자 이하여야 해요.` });
 
+/** 이용약관·개인정보 처리방침 버전 (= 시행일). 내용을 바꾸면 날짜를 올린다 */
+export const LEGAL_VERSION = '2026-12-07';
+
+const mustAgree = (message: string) => z.literal(true, { error: message });
+
 export const RegisterInput = z.object({
   email: Email,
   password: NewPassword,
+  /** 필수 동의 3가지 (가입할 때 버전·시각을 기록한다) */
+  agreeTerms: mustAgree('이용약관에 동의해 주세요.'),
+  agreePrivacy: mustAgree('개인정보 수집·이용에 동의해 주세요.'),
+  agreeAge: mustAgree('만 14세 이상만 가입할 수 있어요.'),
   displayName: z
     .string()
     .trim()

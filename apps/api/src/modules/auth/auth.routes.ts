@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { Prisma } from '@prisma/client';
-import { ChangePasswordInput, DeleteAccountInput, LoginInput, RegisterInput, UpdateProfileInput, UploadConsentInput, UPLOAD_CONSENT_VERSION, type AuthResponse } from '@outpaly/shared';
+import { ChangePasswordInput, DeleteAccountInput, LEGAL_VERSION, LoginInput, RegisterInput, UpdateProfileInput, UploadConsentInput, UPLOAD_CONSENT_VERSION, type AuthResponse } from '@outpaly/shared';
 import { env } from '../../config/env.ts';
 import { prisma } from '../../lib/prisma.ts';
 import { parseBody } from '../../lib/validate.ts';
@@ -44,7 +44,7 @@ authRouter.post('/register', authLimiter, async (req, res) => {
   let user;
   try {
     user = await prisma.user.create({
-      data: { email: input.email, passwordHash, displayName: input.displayName ?? null }
+      data: { email: input.email, passwordHash, displayName: input.displayName ?? null, termsVersion: LEGAL_VERSION, termsAgreedAt: new Date() }
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {

@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '../../components/Logo.tsx';
 import { ThemeToggle } from '../../components/ThemeToggle.tsx';
+import { SiteFooter } from '../../components/SiteFooter.tsx';
 import { ProjectCanvas } from '../render/ProjectCanvas.tsx';
 import { LYRICS_SAMPLE, LYRICS_SAMPLE_DURATION, PLAYLIST_SAMPLE } from './samples.ts';
 
@@ -147,6 +148,7 @@ export function LandingPage() {
           </div>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }
