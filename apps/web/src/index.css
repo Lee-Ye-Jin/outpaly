@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 
 /* 목업(OutPaly 편집기 목업)과 같은 색 */
+/* 가로로 돌린 핸드폰 (높이가 낮은 좁은 화면): 미리보기와 패널을 좌우로 */
+@custom-variant phone-land (@media (orientation: landscape) and (max-height: 520px) and (max-width: 1023.98px));
+
 @theme {
   --color-ink: #0d0d10;
   --color-panel: #15151a;

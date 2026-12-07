@@ -324,7 +324,10 @@ export function drawFrame<I extends FrameImage>(
   if (drawStatic && tl.visible && (tl.text || tl.subtitle)) {
     const ax = tl.position.x * W;
     const y = tl.position.y * H;
-    const maxW = W * 0.9;
+    // 기준점에서 화면 끝까지 남은 너비만 쓴다 (긴 제목이 화면 밖으로 나가지 않게 말줄임)
+    const margin = 2 * cqw;
+    const room = tl.align === 'left' ? W - ax : tl.align === 'right' ? ax : 2 * Math.min(ax, W - ax);
+    const maxW = Math.max(W * 0.2, Math.min(W * 0.9, room - margin));
     shadow(tl.shadow, tl.size);
 
     ctx.font = font(tl.font, 700, tl.size);

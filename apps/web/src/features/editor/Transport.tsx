@@ -5,6 +5,8 @@ import { formatTime, totalDuration } from '@outpaly/editor-core';
 interface Props {
   /** 재생 줄 아래에 들어갈 것 (타임라인) */
   children?: ReactNode;
+  /** 재생 줄 오른쪽 끝에 붙는 버튼 (핸드폰: 타임라인 펼치기) */
+  actions?: ReactNode;
   tracks: ProjectTrackDoc[];
   playing: boolean;
   time: number;
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** 재생 버튼 + 시간 + 곡 제목 (아래에 타임라인) */
-export function Transport({ tracks, playing, time, index, error, onToggle, children }: Props) {
+export function Transport({ tracks, playing, time, index, error, onToggle, children, actions }: Props) {
   const total = totalDuration(tracks);
   const current = tracks[index];
   const disabled = tracks.length === 0;
@@ -41,16 +43,17 @@ export function Transport({ tracks, playing, time, index, error, onToggle, child
             </svg>
           )}
         </button>
-        <span className="text-[13px] tabular-nums">
+        <span className="shrink-0 whitespace-nowrap text-[13px] tabular-nums">
           {formatTime(time)}
           <span className="text-text-3"> / {formatTime(total)}</span>
         </span>
-        <span className="min-w-0 truncate text-[13px] text-text-2">{current ? `${index + 1}. ${current.displayTitle}` : ''}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-text-2">{current ? `${index + 1}. ${current.displayTitle}` : ''}</span>
         {error && (
           <span role="alert" className="ml-auto text-xs text-warn">
             {error}
           </span>
         )}
+        {actions}
       </div>
 
       {children}

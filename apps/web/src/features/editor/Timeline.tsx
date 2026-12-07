@@ -224,6 +224,13 @@ function TimelineInner(p: Props & { total: number }) {
 
   const viewW = width || 600;
   const fit = viewW / total;
+  // 핸드폰(좁은 칸)의 가사 영상: 전체를 한 화면에 넣으면 가사 블록이 너무 좁아 글자가 안 보인다 → 처음에는 20초 정도가 보이게
+  const autoZoomed = useRef(false);
+  useEffect(() => {
+    if (autoZoomed.current || !lyricsMode || viewW <= 0 || viewW >= 600 || total <= 30) return;
+    autoZoomed.current = true;
+    setZoom(viewW / 20);
+  }, [lyricsMode, viewW, total]);
   const pps = Math.min(Math.max(fit, zoom ?? fit), Math.max(MAX_PPS, fit));
   const contentW = Math.max(viewW, Math.ceil(total * pps));
 
@@ -392,8 +399,10 @@ function TimelineInner(p: Props & { total: number }) {
 
   return (
     <div className="flex w-full flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-auto text-xs font-semibold text-text-2">타임라인</span>
+      <div className="flex items-center gap-1.5">
+        {/* 핸드폰에서는 접었다 펴는 칸 제목이 이미 '타임라인'이라 감춘다 */}
+        <span className="hidden text-xs font-semibold text-text-2 lg:inline">타임라인</span>
+        <span className="flex-1" />
         {lyricsMode && (
           <button
             type="button"
@@ -402,7 +411,8 @@ function TimelineInner(p: Props & { total: number }) {
             title={hasTimed ? '지금 재생 위치의 가사 줄부터 배경을 바꿔요' : '가사 싱크를 먼저 맞춰 주세요'}
             className={btn}
           >
-            + 재생 위치부터 배경 바꾸기
+            <span className="whitespace-nowrap lg:hidden">+ 여기부터 배경</span>
+            <span className="hidden whitespace-nowrap lg:inline">+ 재생 위치부터 배경 바꾸기</span>
           </button>
         )}
         <button type="button" onClick={() => zoomTo(pps / ZOOM_STEP)} aria-label="축소" title="축소" disabled={pps <= fit * 1.01} className={`${btn} disabled:opacity-40`}>
@@ -412,7 +422,8 @@ function TimelineInner(p: Props & { total: number }) {
           +
         </button>
         <button type="button" onClick={() => zoomTo(null)} disabled={zoom === null} className={`${btn} disabled:opacity-40`}>
-          전체 보기
+          <span className="whitespace-nowrap">전체</span>
+          <span className="hidden whitespace-nowrap lg:inline">&nbsp;보기</span>
         </button>
       </div>
       {hint && (

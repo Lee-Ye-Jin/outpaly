@@ -24,6 +24,7 @@ import { PromptDialog } from '../../components/Dialog.tsx';
 import { tracksApi } from '../../services/tracks-api.ts';
 import { LyricsPanel, type LyricsPanelApi } from './LyricsPanel.tsx';
 import { Timeline } from './Timeline.tsx';
+import { useMediaQuery } from './useMediaQuery.ts';
 import { LayoutOverlay } from './LayoutOverlay.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
 import { VisualizerOverlay } from './VisualizerOverlay.tsx';
@@ -126,6 +127,23 @@ function Editor({ project }: { project: ProjectDetail }) {
   const [mobileView, setMobileView] = useState<'tracks' | 'design' | 'track'>('tracks');
   // 좁은 화면에서 미리보기를 크게 (패널을 가리고 미리보기만, 위치를 손가락으로 다듬을 때)
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const landscape = useMediaQuery('(orientation: landscape)');
+  const [timelineOpen, setTimelineOpenState] = useState(() => {
+    try {
+      return localStorage.getItem('outpaly.mobileTimeline') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setTimelineOpen = (open: boolean) => {
+    setTimelineOpenState(open);
+    try {
+      localStorage.setItem('outpaly.mobileTimeline', open ? '1' : '0');
+    } catch {
+      // 저장하지 못해도 이번 화면에서는 동작한다
+    }
+  };
   const openTab = (t: 'design' | 'track') => {
     setTab(t);
     setMobileView(t);
@@ -213,6 +231,21 @@ function Editor({ project }: { project: ProjectDetail }) {
       : player.index >= 0
         ? player.index
         : selectedIndex;
+  // 타임라인: 넓은 화면은 재생 막대 아래 고정, 좁은 화면(핸드폰)은 곡·가사 탭 위에 접었다 펴는 칸으로 (고정하면 패널 자리가 없어진다)
+  const timeline = (
+    <Timeline
+      doc={previewDoc}
+      lyricsMode={lyricsMode}
+      lines={state.settings.lyricsLayer.lines}
+      tracks={docs}
+      time={player.time}
+      playing={player.playing}
+      index={player.index}
+      onSeek={player.seek}
+      onSelectTrack={selectTrack}
+      apiRef={lyricsApi}
+    />
+  );
   // 지금 화면의 배경이 영상이면 캔버스 바탕을 비워 아래 <video> 가 보이게
   const hasVideoBg = !!effectiveBackground(previewDoc, highlight).videoAssetId;
 
@@ -232,9 +265,10 @@ function Editor({ project }: { project: ProjectDetail }) {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:items-stretch">
+      <div className="flex min-h-0 flex-1 flex-col phone-land:flex-row lg:flex-row lg:items-stretch">
         {/* 넓은 화면에서는 이 감싸개가 없는 것처럼(contents) 동작한다 */}
         <div className={`${mobileView === 'tracks' && !previewExpanded ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col lg:contents`}>
+        {!isDesktop && docs.length > 0 && timelineOpen && <div className="flex-none border-b border-line px-3 pt-1 pb-2">{timeline}</div>}
         {lyricsMode ? (
           <LyricsPanel
             apiRef={lyricsApi}
@@ -279,11 +313,11 @@ function Editor({ project }: { project: ProjectDetail }) {
             묶음 너비 = min(칸 너비, (칸 높이 - 아래 줄들 높이) × 화면 비율) → 창이 낮아도 재생 막대까지 보이고, 사이가 벌어지지 않는다 */}
         <section
           aria-label="미리보기"
-          className={`order-first flex min-w-0 items-center justify-center border-b border-line p-3 lg:order-none lg:min-h-0 lg:flex-[999_1_560px] lg:border-b-0 lg:p-6 lg:[container-type:size] ${previewExpanded ? 'min-h-0 flex-1' : 'flex-none'}`}
+          className={`order-first flex min-w-0 items-center justify-center border-b border-line p-3 ${previewExpanded ? 'phone-land:w-full phone-land:items-center' : 'phone-land:w-1/2 phone-land:items-start'} phone-land:flex-none phone-land:overflow-y-auto phone-land:border-r phone-land:border-b-0 lg:order-none lg:min-h-0 lg:flex-[999_1_560px] lg:border-b-0 lg:p-6 lg:[container-type:size] ${previewExpanded ? 'min-h-0 flex-1' : 'flex-none'}`}
         >
           <div
             // 좁은 화면: 미리보기 높이를 화면의 1/3 정도로 (세로 영상도 패널 자리를 남기게), 크게 보기면 거의 전체
-            className={`flex flex-col gap-2 lg:gap-3 ${previewExpanded ? 'w-[min(100%,calc((100dvh-15rem)*var(--ar)))]' : 'w-[min(100%,calc(34dvh*var(--ar)))]'} ${actualSize ? 'lg:w-[100cqw]' : docs.length > 0 ? 'lg:w-[min(100cqw,calc((100cqh-16rem)*var(--ar)))]' : 'lg:w-[min(100cqw,calc((100cqh-7.5rem)*var(--ar)))]'}`}
+            className={`flex flex-col gap-2 ${previewExpanded ? 'phone-land:w-[min(100%,calc((100dvh-11.5rem)*var(--ar)))]' : 'phone-land:w-[min(100%,calc((100dvh-12rem)*var(--ar)))]'} lg:gap-3 ${previewExpanded ? 'w-[min(100%,calc((100dvh-15rem)*var(--ar)))]' : 'w-[min(100%,calc(34dvh*var(--ar)))]'} ${actualSize ? 'lg:w-[100cqw]' : docs.length > 0 ? 'lg:w-[min(100cqw,calc((100cqh-16rem)*var(--ar)))]' : 'lg:w-[min(100cqw,calc((100cqh-7.5rem)*var(--ar)))]'}`}
             style={{ '--ar': state.settings.output.width / state.settings.output.height } as CSSProperties}
           >
             {/* 실제 크기: 영상 1픽셀 = 모니터 1픽셀 (Windows 화면 배율도 반영). 넘치면 이 칸 안에서 스크롤 */}
@@ -309,7 +343,8 @@ function Editor({ project }: { project: ProjectDetail }) {
                 />
                 <VisualizerOverlay layer={state.settings.visualizerLayer} playing={player.playing} analyser={player.analyser} />
                 <LayoutOverlay layout={layout} settings={state.settings} update={update} />
-                {/* 좁은 화면: 미리보기 크게 보기 (위치를 손가락으로 다듬을 때. 가로로 돌리면 더 커진다) */}
+                {/* 좁은 화면: 미리보기 크게 보기 (위치를 손가락으로 다듬을 때). 세로 화면의 가로 영상은 이미 화면 너비를 다 써서 커질 자리가 없으니 감춘다 */}
+                {(previewExpanded || landscape || state.settings.output.height > state.settings.output.width) && (
                 <button
                   type="button"
                   onClick={() => setPreviewExpanded(!previewExpanded)}
@@ -318,6 +353,7 @@ function Editor({ project }: { project: ProjectDetail }) {
                 >
                   {previewExpanded ? '작게' : '크게'}
                 </button>
+                )}
               </div>
             </div>
             <div className="hidden flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-text-3 lg:flex">
@@ -348,19 +384,28 @@ function Editor({ project }: { project: ProjectDetail }) {
               error={player.error}
               onToggle={player.toggle}
               onSeek={player.seek}
+              actions={
+                !isDesktop && docs.length > 0 ? (
+                  <button
+                    type="button"
+                    aria-expanded={timelineOpen}
+                    onClick={() => {
+                      // 타임라인은 곡·가사 탭 위에 펼쳐진다
+                      if (!timelineOpen) {
+                        setMobileView('tracks');
+                        setPreviewExpanded(false);
+                      }
+                      setTimelineOpen(!timelineOpen);
+                    }}
+                    className={`flex min-h-10 shrink-0 items-center gap-1 rounded-lg border px-3 text-xs font-semibold ${timelineOpen ? 'border-accent text-accent' : 'border-line-strong text-text-2'}`}
+                  >
+                    타임라인
+                    <span aria-hidden className={`transition-transform ${timelineOpen ? 'rotate-180' : ''}`}>▾</span>
+                  </button>
+                ) : undefined
+              }
             >
-              <Timeline
-                doc={previewDoc}
-                lyricsMode={lyricsMode}
-                lines={state.settings.lyricsLayer.lines}
-                tracks={docs}
-                time={player.time}
-                playing={player.playing}
-                index={player.index}
-                onSeek={player.seek}
-                onSelectTrack={selectTrack}
-                apiRef={lyricsApi}
-              />
+              {isDesktop && timeline}
             </Transport>
           </div>
         </section>
@@ -495,7 +540,7 @@ function TopBar({
 }) {
   const err = titleError(state);
   return (
-    <header className="flex flex-wrap items-center gap-3 border-b border-line bg-[#111115] px-4 py-2.5 sm:px-5">
+    <header className="flex items-center gap-2 border-b sm:gap-3 border-line bg-[#111115] px-4 py-2.5 sm:px-5">
       <Link to="/projects" className="flex min-h-11 min-w-11 items-center" aria-label="내 프로젝트로 돌아가기">
         <Logo compact />
       </Link>
@@ -512,7 +557,7 @@ function TopBar({
         onChange={(e) => dispatch({ type: 'setTitle', title: e.target.value })}
         aria-invalid={err ? true : undefined}
         title={err ?? undefined}
-        className={`min-h-10 min-w-0 flex-1 rounded-lg sm:w-[min(22rem,100%)] sm:flex-none border bg-transparent px-2.5 font-semibold outline-none hover:border-line-strong focus:border-accent ${
+        className={`min-h-10 min-w-0 flex-1 rounded-lg sm:max-w-[22rem] border bg-transparent px-2.5 font-semibold outline-none hover:border-line-strong focus:border-accent ${
           err ? 'border-warn' : 'border-transparent'
         }`}
       />
@@ -523,7 +568,7 @@ function TopBar({
         // 편집기를 떠날 때 남은 변경은 keepalive 로 저장된다 (useAutosave, useProjectTracks)
         <Link
           to={`/projects/${state.projectId}/export`}
-          className="inline-flex min-h-10 items-center gap-2 rounded-[10px] bg-accent px-4 font-semibold text-accent-ink hover:brightness-110"
+          className="inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] bg-accent px-4 font-semibold text-accent-ink hover:brightness-110"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
@@ -535,7 +580,7 @@ function TopBar({
           type="button"
           disabled
           title="곡을 추가하면 영상을 만들 수 있어요"
-          className="inline-flex min-h-10 items-center gap-2 rounded-[10px] bg-accent px-4 font-semibold text-accent-ink opacity-50"
+          className="inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] bg-accent px-4 font-semibold text-accent-ink opacity-50"
         >
           MP4<span className="hidden sm:inline"> 만들기</span>
         </button>
@@ -606,7 +651,7 @@ function SaveIndicator({ state, dispatch, tracksBusy }: { state: EditorState; di
   };
   const color = status === 'error' || status === 'invalid' || status === 'conflict' ? 'text-warn' : 'text-text-3';
   return (
-    <span role="status" aria-live="polite" className={`flex items-center gap-2 text-xs ${color}`}>
+    <span role="status" aria-live="polite" className={`flex shrink-0 items-center gap-2 whitespace-nowrap text-xs ${color}`}>
       {status === 'saved' && (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5FCB8A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M5 12l5 5L20 7" />
