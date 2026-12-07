@@ -587,7 +587,7 @@ function TimelineInner(p: Props & { total: number }) {
             </div>
 
             {/* 재생선 */}
-            <div aria-hidden className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-white" style={{ left: Math.min(time, total) * pps - 1 }} />
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-text shadow-[0_0_0_1px_var(--color-panel)]" style={{ left: Math.min(time, total) * pps - 1 }} />
           </div>
         </div>
       </div>

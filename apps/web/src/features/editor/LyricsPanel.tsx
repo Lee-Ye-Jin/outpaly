@@ -403,6 +403,8 @@ export function LyricsPanel(p: Props) {
         {showTr && p.lines.length > 0 && <ToolButton onClick={() => setTrOpen('translation')}>번역 붙여넣기</ToolButton>}
         {synced > 0 && <ToolButton onClick={exportLrc}>.lrc 저장</ToolButton>}
         <span className="flex-1" />
+        {/* 되돌리기·다시 하기는 한 묶음으로 (줄이 넘어가도 둘이 떨어지지 않게) */}
+        <span className="flex gap-1">
         <IconToolButton label="되돌리기 (Ctrl+Z)" disabled={undoStack.current.length === 0} onClick={undo}>
           <path d="M9 14L4 9l5-5" />
           <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
@@ -411,6 +413,7 @@ export function LyricsPanel(p: Props) {
           <path d="M15 14l5-5-5-5" />
           <path d="M20 9H10a6 6 0 0 0 0 12h3" />
         </IconToolButton>
+        </span>
         <input
           ref={fileRef}
           type="file"

@@ -12,6 +12,7 @@ import {
 } from '@outpaly/shared';
 import { formatTime } from '@outpaly/editor-core';
 import { Logo } from '../../components/Logo.tsx';
+import { ThemeToggle } from '../../components/ThemeToggle.tsx';
 import { ApiRequestError, projectsApi } from '../../services/api.ts';
 import { rendersApi } from '../../services/renders-api.ts';
 
@@ -133,6 +134,7 @@ export function ExportPage() {
         </span>
         <span className="min-w-0 truncate font-semibold">{project.title}</span>
         <div className="flex-1" />
+        <ThemeToggle />
         <Link
           to={`/projects/${project.id}`}
           className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-line-strong px-3.5 text-[13px] hover:bg-panel-2"
