@@ -19,7 +19,8 @@
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "check:mobile": "tsx tools/mobile-check/check.ts"
+    "check:mobile": "tsx tools/mobile-check/check.ts",
+    "serve:public": "tsx tools/serve-public.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",

@@ -12,5 +12,13 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:4000'
     }
+  },
+  // npm run serve:public (운영 모드로 이 PC 를 잠깐 공개): Cloudflare 임시 주소로 들어오는 요청을 허용한다
+  preview: {
+    host: true,
+    allowedHosts: ['.trycloudflare.com'],
+    proxy: {
+      '/api': 'http://localhost:4000'
+    }
   }
 });

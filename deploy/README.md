@@ -52,17 +52,33 @@ OutPaly 는 네 가지가 함께 돌아야 해요.
 
 새 버전 올리기: `git pull` 후 5번 명령을 다시 실행.
 
-## C. 지금 이 PC 로 잠깐 공개하기 (시험용)
+## C. 지금 이 PC 로 잠깐 공개하기 (시험용, Windows)
 
-1. 이 PC 에서 운영 모드로 띄우기 (Docker 없이)
-   ```sh
-   npm run build:web
-   NODE_ENV=production WEB_ORIGIN=https://<터널주소> STORAGE_SECRET=<무작위 64자> npm start -w @outpaly/api
-   NODE_ENV=production npm start -w @outpaly/worker
-   npm run preview -w @outpaly/web -- --port 4173
+1. 처음 한 번: cloudflared 설치 (PowerShell)
+   ```powershell
+   winget install --id Cloudflare.cloudflared
    ```
-2. `cloudflared tunnel --url http://localhost:4173` → 나오는 `https://….trycloudflare.com` 주소를 `WEB_ORIGIN` 에 넣고 API 를 다시 시작
-3. 주소가 실행할 때마다 바뀌므로 오래 쓰려면 A 로.
+   설치 뒤 PowerShell 창을 새로 열어요.
+2. 개발 서버(`npm run dev`)가 켜져 있으면 끄기 (같은 포트를 씀)
+3. 창 1 — 임시 주소 만들기
+   ```powershell
+   cloudflared tunnel --url http://localhost:4173
+   ```
+   출력에 나오는 `https://…….trycloudflare.com` 주소를 복사해요. 이 창은 켜 둬요.
+4. 창 2 — OutPaly 를 운영 모드로 띄우기 (방금 주소를 그대로)
+   ```powershell
+   cd C:workplaceOutPaly
+   npm run serve:public -- https://…….trycloudflare.com
+   ```
+5. 핸드폰·다른 사람에게 그 주소를 보내면 끝. 끌 때는 두 창에서 Ctrl+C
+6. (선택) 확인: `$env:CHECK_BASE_URL="https://…….trycloudflare.com"; npx tsx tools/mobile-check/smoke.ts`
+
+주의
+- 주소는 cloudflared 를 켤 때마다 바뀌어요 (바뀌면 4번을 새 주소로 다시).
+- PC 가 꺼지거나 잠들면 접속이 끊겨요.
+- 데이터는 개발 때와 같은 DB·파일을 써요 (내 계정과 프로젝트가 그대로 보여요).
+- 메일 설정(`SMTP_URL`)이 없으면 운영 모드에서는 인증·비밀번호 재설정 메일이 나가지 않아요.
+- 누구나 주소를 알면 들어올 수 있어요. 오래 켜 두지 말고, 시연이 끝나면 꺼 주세요.
 
 ## 공개 전에 확인할 것
 
