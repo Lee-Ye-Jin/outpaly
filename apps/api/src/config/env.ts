@@ -33,7 +33,15 @@ const Env = z
     /** 메일 발송 (이메일 인증·비밀번호 재설정). 예: smtps://아이디:앱비밀번호@smtp.gmail.com:465. 비우면 개발용으로 메일을 로그·파일에만 남긴다 */
     SMTP_URL: z.string().optional(),
     /** 보내는 사람. 예: "OutPaly <no-reply@example.com>" */
-    MAIL_FROM: z.string().default('OutPaly <no-reply@outpaly.local>')
+    MAIL_FROM: z.string().default('OutPaly <no-reply@outpaly.local>'),
+    /** 간편 로그인. 각 서비스 개발자 콘솔에서 발급. 비우면 그 버튼이 안 보인다 (돌아올 주소: WEB_ORIGIN/api/auth/oauth/<서비스>/callback) */
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    /** 카카오: REST API 키. 보안 설정에서 Client Secret 을 켰으면 KAKAO_CLIENT_SECRET 도 */
+    KAKAO_CLIENT_ID: z.string().optional(),
+    KAKAO_CLIENT_SECRET: z.string().optional(),
+    NAVER_CLIENT_ID: z.string().optional(),
+    NAVER_CLIENT_SECRET: z.string().optional()
   })
   .transform((e, ctx) => {
     if (!e.STORAGE_SECRET && e.NODE_ENV === 'production') {

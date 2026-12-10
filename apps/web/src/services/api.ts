@@ -2,10 +2,14 @@ import type {
   ApiError,
   AuthResponse,
   ChangePasswordInput,
+  CompleteOAuthSignupInput,
   CreateProjectInput,
   DeleteAccountInput,
   HealthResponse,
   LoginInput,
+  OAuthPendingResponse,
+  OAuthProvider,
+  OAuthProvidersResponse,
   ProjectListResponse,
   ProjectResponse,
   RegisterInput,
@@ -93,7 +97,14 @@ export const authApi = {
   verifyEmail: (body: VerifyEmailInput) => request<AuthResponse | { verified: true }>('/api/auth/verify-email', { method: 'POST', body }),
   resendVerification: () => request<void>('/api/auth/verify-email/resend', { method: 'POST' }),
   requestPasswordReset: (body: RequestPasswordResetInput) => request<void>('/api/auth/password-reset', { method: 'POST', body }),
-  resetPassword: (body: ResetPasswordInput) => request<void>('/api/auth/password-reset/confirm', { method: 'POST', body })
+  resetPassword: (body: ResetPasswordInput) => request<void>('/api/auth/password-reset/confirm', { method: 'POST', body }),
+  oauthProviders: (signal?: AbortSignal) => request<OAuthProvidersResponse>('/api/auth/oauth/providers', { signal }),
+  oauthPending: (signal?: AbortSignal) => request<OAuthPendingResponse>('/api/auth/oauth/pending', { signal }),
+  completeOAuth: (body: CompleteOAuthSignupInput) => request<AuthResponse & { next: string }>('/api/auth/oauth/complete', { method: 'POST', body }),
+  unlinkOAuth: (provider: OAuthProvider) => request<AuthResponse>(`/api/auth/oauth/${provider}`, { method: 'DELETE' }),
+  /** 간편 로그인 시작 주소 (페이지 이동으로 연다) */
+  oauthStartUrl: (provider: OAuthProvider, opts: { mode?: 'login' | 'link'; next?: string } = {}) =>
+    `/api/auth/oauth/${provider}/start?${new URLSearchParams({ mode: opts.mode ?? 'login', next: opts.next ?? '/' })}`
 };
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;

@@ -65,15 +65,17 @@ const CurrentPassword = z
   .min(1, { error: '지금 비밀번호를 입력해 주세요.' })
   .max(PASSWORD_MAX, { error: '비밀번호가 올바르지 않아요.' });
 
+/** currentPassword 는 비밀번호가 있는 계정에서만 필요하다 (간편 로그인 계정은 처음 만들 때 없이) */
 export const ChangePasswordInput = z
-  .object({ currentPassword: CurrentPassword, newPassword: NewPassword })
+  .object({ currentPassword: CurrentPassword.optional(), newPassword: NewPassword })
   .refine((v) => v.currentPassword !== v.newPassword, { error: '지금 비밀번호와 다른 비밀번호로 정해 주세요.', path: ['newPassword'] });
 export type ChangePasswordInput = z.input<typeof ChangePasswordInput>;
 
 /** 탈퇴: 비밀번호와 확인 문구("탈퇴")를 함께 받는다 */
 export const DELETE_ACCOUNT_PHRASE = '탈퇴';
 export const DeleteAccountInput = z.object({
-  password: CurrentPassword,
+  /** 비밀번호가 있는 계정만 */
+  password: CurrentPassword.optional(),
   confirm: z.literal(DELETE_ACCOUNT_PHRASE, { error: `확인 칸에 "${DELETE_ACCOUNT_PHRASE}"라고 입력해 주세요.` })
 });
 export type DeleteAccountInput = z.input<typeof DeleteAccountInput>;
@@ -86,7 +88,47 @@ export interface AuthUser {
   uploadConsent: boolean;
   /** 이메일 인증을 마쳤는가 */
   emailVerified: boolean;
+  /** 비밀번호가 있는가 (간편 로그인으로만 가입했으면 false) */
+  hasPassword: boolean;
+  /** 연결된 간편 로그인 */
+  oauthProviders: OAuthProvider[];
 }
+
+// ---------- 간편 로그인 (OAuth) ----------
+
+export const OAUTH_PROVIDERS = ['google', 'kakao', 'naver', 'dev'] as const;
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+export const OAUTH_PROVIDER_LABEL: Record<OAuthProvider, string> = { google: '구글', kakao: '카카오', naver: '네이버', dev: '개발용 테스트' };
+
+export interface OAuthProvidersResponse {
+  /** 서버에 설정된(쓸 수 있는) 간편 로그인 */
+  providers: OAuthProvider[];
+}
+
+/** 간편 로그인으로 처음 들어온 사람의 가입 대기 정보 (동의 화면에 보여 준다) */
+export interface OAuthPendingResponse {
+  provider: OAuthProvider;
+  /** 그 서비스가 준 이메일. 없으면 사용자가 입력한다 */
+  email: string | null;
+  /** 그 서비스가 이메일을 확인해 준 경우 (이때는 이메일을 바꿀 수 없고 인증 메일도 보내지 않는다) */
+  emailVerified: boolean;
+  name: string | null;
+}
+
+/** 간편 로그인 가입 마치기: 필수 동의 + (이메일이 없으면) 이메일, 이름(선택) */
+export const CompleteOAuthSignupInput = z.object({
+  email: Email.optional(),
+  displayName: z
+    .string()
+    .trim()
+    .max(40, { error: '이름은 40자 이하여야 해요.' })
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+  agreeTerms: mustAgree('이용약관에 동의해 주세요.'),
+  agreePrivacy: mustAgree('개인정보 수집·이용에 동의해 주세요.'),
+  agreeAge: mustAgree('만 14세 이상만 가입할 수 있어요.')
+});
+export type CompleteOAuthSignupInput = z.input<typeof CompleteOAuthSignupInput>;
 
 // ---------- 이메일 인증 · 비밀번호 재설정 ----------
 // 메일의 링크(주소 # 뒤의 토큰)로 확인한다. 토큰은 한 번만 쓸 수 있다

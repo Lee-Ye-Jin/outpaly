@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { LoginInput } from '@outpaly/shared';
 import { TextField } from '../../components/TextField.tsx';
 import { useAuth } from './AuthContext.tsx';
 import { AuthLayout, FormError, SubmitButton } from './AuthLayout.tsx';
+import { SocialLoginButtons, oauthErrorMessage } from './SocialLogin.tsx';
 import { fieldErrorsFrom, splitServerError, type FieldErrors } from './form-errors.ts';
 
 export function LoginPage() {
@@ -15,7 +16,9 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  // 간편 로그인에서 돌아온 오류 (예: 이미 이메일로 가입한 계정)
+  const [formError, setFormError] = useState<string | null>(() => oauthErrorMessage(params.get('oauth_error'), params.get('provider')));
   const [pending, setPending] = useState(false);
 
   async function onSubmit(e: FormEvent) {
@@ -43,6 +46,7 @@ export function LoginPage() {
     <AuthLayout title="로그인" subtitle="내 플레이리스트 프로젝트를 이어서 만들어요.">
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
+        <SocialLoginButtons next={from} />
         <TextField
           label="이메일"
           type="email"

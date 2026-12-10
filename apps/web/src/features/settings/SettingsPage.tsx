@@ -1,11 +1,12 @@
 // 계정 설정: 내 정보(이름) · 화면 테마 · 비밀번호 · 저장 공간 · 탈퇴
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { DELETE_ACCOUNT_PHRASE, PASSWORD_MIN, type StorageUsage } from '@outpaly/shared';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { DELETE_ACCOUNT_PHRASE, OAUTH_PROVIDER_LABEL, PASSWORD_MIN, type OAuthProvider, type StorageUsage } from '@outpaly/shared';
 import { AppHeader } from '../../components/AppHeader.tsx';
 import { SiteFooter } from '../../components/SiteFooter.tsx';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { ResendVerificationButton } from '../auth/VerifyEmailNotice.tsx';
+import { oauthErrorMessage, useOAuthProviders } from '../auth/SocialLogin.tsx';
 import { ApiRequestError, authApi } from '../../services/api.ts';
 import { trashApi } from '../../services/trash-api.ts';
 import { THEME_LABEL, useTheme, type ThemePref } from '../../theme.ts';
@@ -47,6 +48,7 @@ export function SettingsPage() {
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-6 sm:px-6">
         <h1 className="font-display text-2xl font-bold">계정 설정</h1>
         <ProfileSection />
+        <LinkedLoginsSection />
         <ThemeSection />
         <PasswordSection />
         <StorageSection />
@@ -111,6 +113,70 @@ function ProfileSection() {
   );
 }
 
+function LinkedLoginsSection() {
+  const { state, setUser } = useAuth();
+  const user = state.user!;
+  const providers = useOAuthProviders();
+  const [params, setParams] = useSearchParams();
+  // 연결하고 돌아왔을 때의 결과 (한 번 보여 주고 주소에서 지운다)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(() => {
+    const linked = params.get('oauth_linked');
+    if (linked && linked in OAUTH_PROVIDER_LABEL) return { ok: true, text: `${OAUTH_PROVIDER_LABEL[linked as OAuthProvider]} 계정을 연결했어요.` };
+    const err = oauthErrorMessage(params.get('oauth_error'), params.get('provider'));
+    return err ? { ok: false, text: err } : null;
+  });
+  useEffect(() => {
+    if (params.has('oauth_linked') || params.has('oauth_error')) setParams({}, { replace: true });
+  }, [params, setParams]);
+  const [busy, setBusy] = useState<OAuthProvider | null>(null);
+
+  async function unlink(p: OAuthProvider) {
+    setBusy(p);
+    setResult(null);
+    try {
+      setUser((await authApi.unlinkOAuth(p)).user);
+      setResult({ ok: true, text: `${OAUTH_PROVIDER_LABEL[p]} 연결을 해제했어요.` });
+    } catch (e) {
+      setResult({ ok: false, text: messageOf(e, '해제하지 못했어요.') });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const shown = [...new Set([...providers, ...user.oauthProviders])];
+  if (shown.length === 0) return null;
+  return (
+    <Section id="linked-title" title="연결된 로그인" desc="연결해 두면 그 서비스 계정으로 한 번에 로그인할 수 있어요.">
+      <ul className="flex flex-col divide-y divide-line">
+        {shown.map((p) => {
+          const linked = user.oauthProviders.includes(p);
+          return (
+            <li key={p} className="flex min-h-12 items-center gap-3 py-1.5 text-sm">
+              <span className="flex-1 font-medium">{OAUTH_PROVIDER_LABEL[p]}</span>
+              <span className={linked ? 'text-ok' : 'text-text-3'}>{linked ? '연결됨' : '연결 안 됨'}</span>
+              {linked ? (
+                <button
+                  type="button"
+                  onClick={() => void unlink(p)}
+                  disabled={busy !== null}
+                  className="min-h-10 rounded-lg border border-line-strong px-3 hover:bg-panel-2 disabled:opacity-60"
+                >
+                  {busy === p ? '해제 중…' : '해제'}
+                </button>
+              ) : providers.includes(p) ? (
+                <a href={authApi.oauthStartUrl(p, { mode: 'link', next: '/settings' })} className="flex min-h-10 items-center rounded-lg bg-accent px-3 font-semibold text-accent-ink hover:brightness-110">
+                  연결하기
+                </a>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {result && <Status ok={result.ok}>{result.text}</Status>}
+    </Section>
+  );
+}
+
 function ThemeSection() {
   const [pref, setPref] = useTheme();
   const options: ThemePref[] = ['light', 'dark', 'system'];
@@ -135,6 +201,8 @@ function ThemeSection() {
 }
 
 function PasswordSection() {
+  const { state, setUser } = useAuth();
+  const hasPassword = state.user?.hasPassword ?? true;
   const ids = { cur: useId(), next: useId(), again: useId() };
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
@@ -149,11 +217,12 @@ function PasswordSection() {
     setPending(true);
     setResult(null);
     try {
-      await authApi.changePassword({ currentPassword: cur, newPassword: next });
+      await authApi.changePassword(hasPassword ? { currentPassword: cur, newPassword: next } : { newPassword: next });
       setCur('');
       setNext('');
       setAgain('');
-      setResult({ ok: true, text: '비밀번호를 바꿨어요. 다른 기기에서는 다시 로그인해야 해요.' });
+      setResult({ ok: true, text: hasPassword ? '비밀번호를 바꿨어요. 다른 기기에서는 다시 로그인해야 해요.' : '비밀번호를 만들었어요. 이제 이메일과 비밀번호로도 로그인할 수 있어요.' });
+      if (!hasPassword) setUser((await authApi.me()).user);
     } catch (err) {
       setResult({ ok: false, text: messageOf(err, '비밀번호를 바꾸지 못했어요.') });
     } finally {
@@ -162,12 +231,18 @@ function PasswordSection() {
   }
 
   return (
-    <Section id="password-title" title="비밀번호 바꾸기" desc="바꾸면 이 기기를 뺀 다른 기기의 로그인은 모두 끝나요.">
+    <Section
+      id="password-title"
+      title={hasPassword ? '비밀번호 바꾸기' : '비밀번호 만들기'}
+      desc={hasPassword ? '바꾸면 이 기기를 뺀 다른 기기의 로그인은 모두 끝나요.' : '지금은 간편 로그인만 쓰고 있어요. 비밀번호를 만들면 이메일로도 로그인할 수 있어요.'}
+    >
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
-        <label htmlFor={ids.cur} className="flex flex-col gap-1.5 text-sm font-medium">
-          지금 비밀번호
-          <input id={ids.cur} type="password" value={cur} onChange={(e) => setCur(e.target.value)} className={field} autoComplete="current-password" required />
-        </label>
+        {hasPassword && (
+          <label htmlFor={ids.cur} className="flex flex-col gap-1.5 text-sm font-medium">
+            지금 비밀번호
+            <input id={ids.cur} type="password" value={cur} onChange={(e) => setCur(e.target.value)} className={field} autoComplete="current-password" required />
+          </label>
+        )}
         <label htmlFor={ids.next} className="flex flex-col gap-1.5 text-sm font-medium">
           새 비밀번호 ({PASSWORD_MIN}자 이상)
           <input id={ids.next} type="password" value={next} minLength={PASSWORD_MIN} onChange={(e) => setNext(e.target.value)} className={field} autoComplete="new-password" required />
@@ -188,8 +263,8 @@ function PasswordSection() {
         {mismatch && <Status ok={false}>새 비밀번호가 서로 달라요.</Status>}
         {result && <Status ok={result.ok}>{result.text}</Status>}
         <div>
-          <button type="submit" disabled={pending || !cur || next.length < PASSWORD_MIN || next !== again} className={primary}>
-            {pending ? '바꾸는 중…' : '비밀번호 바꾸기'}
+          <button type="submit" disabled={pending || (hasPassword && !cur) || next.length < PASSWORD_MIN || next !== again} className={primary}>
+            {pending ? '저장 중…' : hasPassword ? '비밀번호 바꾸기' : '비밀번호 만들기'}
           </button>
         </div>
       </form>
@@ -240,7 +315,8 @@ function StorageSection() {
 }
 
 function DeleteSection() {
-  const { signedOut } = useAuth();
+  const { state, signedOut } = useAuth();
+  const hasPassword = state.user?.hasPassword ?? true;
   const navigate = useNavigate();
   const ids = { pw: useId(), confirm: useId() };
   const [open, setOpen] = useState(false);
@@ -254,7 +330,7 @@ function DeleteSection() {
     setPending(true);
     setError(null);
     try {
-      await authApi.deleteAccount({ password: pw, confirm: confirm.trim() as typeof DELETE_ACCOUNT_PHRASE });
+      await authApi.deleteAccount({ ...(hasPassword ? { password: pw } : {}), confirm: confirm.trim() as typeof DELETE_ACCOUNT_PHRASE });
       // 먼저 첫 화면으로 옮긴 뒤 로그아웃 상태로 (반대로 하면 '로그인 필요' 규칙이 로그인 화면으로 먼저 보낸다)
       navigate('/', { replace: true });
       signedOut();
@@ -278,10 +354,12 @@ function DeleteSection() {
         </div>
       ) : (
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 rounded-xl border border-danger-line bg-danger-soft p-4">
-          <label htmlFor={ids.pw} className="flex flex-col gap-1.5 text-sm font-medium">
-            비밀번호
-            <input id={ids.pw} type="password" value={pw} onChange={(e) => setPw(e.target.value)} className={field} autoComplete="current-password" required />
-          </label>
+          {hasPassword && (
+            <label htmlFor={ids.pw} className="flex flex-col gap-1.5 text-sm font-medium">
+              비밀번호
+              <input id={ids.pw} type="password" value={pw} onChange={(e) => setPw(e.target.value)} className={field} autoComplete="current-password" required />
+            </label>
+          )}
           <label htmlFor={ids.confirm} className="flex flex-col gap-1.5 text-sm font-medium">
             확인을 위해 &quot;{DELETE_ACCOUNT_PHRASE}&quot;라고 입력해 주세요
             <input id={ids.confirm} value={confirm} onChange={(e) => setConfirm(e.target.value)} className={field} autoComplete="off" required />
@@ -290,7 +368,7 @@ function DeleteSection() {
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
-              disabled={pending || !pw || confirm.trim() !== DELETE_ACCOUNT_PHRASE}
+              disabled={pending || (hasPassword && !pw) || confirm.trim() !== DELETE_ACCOUNT_PHRASE}
               className="min-h-11 rounded-lg bg-danger px-4 text-sm font-semibold text-white disabled:opacity-50"
             >
               {pending ? '지우는 중…' : '모든 데이터 지우고 탈퇴'}

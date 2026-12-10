@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { Prisma } from '@prisma/client';
 import {
-  EMAIL_VERIFY_TTL_HOURS,
   PASSWORD_RESET_TTL_MINUTES,
   RequestPasswordResetInput,
   ResetPasswordInput,
@@ -16,6 +15,7 @@ import { currentUser, requireAuth } from '../../middleware/auth.ts';
 import { deleteAccount } from '@outpaly/trash';
 import { linkMail, sendMail } from '../../lib/mail.ts';
 import { consumeAuthToken, createAuthToken, sentRecently } from './tokens.ts';
+import { sendVerifyMail } from './verify-mail.ts';
 import { storage } from '../../lib/storage/index.ts';
 import { getDummyHash, hashPassword, verifyPassword } from './password.ts';
 import {
@@ -25,7 +25,7 @@ import {
   destroySession,
   purgeExpiredSessions,
   setSessionCookie,
-  toAuthUser
+  authUserById
 } from './session.ts';
 
 export const authRouter = Router();
@@ -65,7 +65,7 @@ authRouter.post('/register', authLimiter, async (req, res) => {
   setSessionCookie(res, token, expiresAt);
   // 인증 메일은 실패해도 가입은 된다 (설정에서 다시 보낼 수 있다)
   await sendVerifyMail(user.id, user.email).catch((e: unknown) => console.error('인증 메일 실패', e));
-  const body: AuthResponse = { user: toAuthUser(user) };
+  const body: AuthResponse = { user: await authUserById(user.id) };
   res.status(201).json(body);
 });
 
@@ -74,7 +74,7 @@ authRouter.post('/login', authLimiter, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { email: input.email } });
 
   // 없는 이메일이어도 해시 비교를 해서 응답 시간으로 가입 여부를 알 수 없게 한다
-  const ok = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), input.password);
+  const ok = (await verifyPassword(user?.passwordHash ?? (await getDummyHash()), input.password)) && !!user?.passwordHash;
   if (!user || !ok) {
     throw new HttpError(401, 'INVALID_CREDENTIALS', '이메일 또는 비밀번호가 올바르지 않아요.');
   }
@@ -84,7 +84,7 @@ authRouter.post('/login', authLimiter, async (req, res) => {
   await purgeExpiredSessions(user.id);
   const { token, expiresAt } = await createSession(user.id);
   setSessionCookie(res, token, expiresAt);
-  const body: AuthResponse = { user: toAuthUser(user) };
+  const body: AuthResponse = { user: await authUserById(user.id) };
   res.json(body);
 });
 
@@ -98,38 +98,24 @@ authRouter.post('/logout', async (req, res) => {
 authRouter.post('/upload-consent', requireAuth, async (req, res) => {
   const user = currentUser(req);
   parseBody(UploadConsentInput, req.body);
-  const updated = await prisma.user.update({
+  await prisma.user.update({
     where: { id: user.id },
     data: { uploadConsentVersion: UPLOAD_CONSENT_VERSION, uploadConsentAt: new Date() }
   });
-  const body: AuthResponse = { user: toAuthUser(updated) };
+  const body: AuthResponse = { user: await authUserById(user.id) };
   res.json(body);
 });
 
 const MAIL_COOLDOWN_MS = 60_000;
-
-async function sendVerifyMail(userId: string, email: string) {
-  const token = await createAuthToken(userId, 'VERIFY_EMAIL', EMAIL_VERIFY_TTL_HOURS * 3600_000);
-  await sendMail(
-    linkMail(
-      email,
-      '[OutPaly] 이메일 주소를 확인해 주세요',
-      'OutPaly 에 가입해 주셔서 고마워요. 아래 버튼을 누르면 이메일 인증이 끝나요.',
-      '이메일 인증하기',
-      `${env.WEB_ORIGIN}/verify-email#token=${token}`,
-      `이 링크는 ${EMAIL_VERIFY_TTL_HOURS}시간 동안 한 번만 쓸 수 있어요. 가입한 적이 없다면 이 메일은 무시해 주세요.`
-    )
-  );
-}
 
 /** 이메일 인증: 메일 링크의 토큰을 확인한다 (로그인하지 않아도 된다) */
 authRouter.post('/verify-email', authLimiter, async (req, res) => {
   const input = parseBody(VerifyEmailInput, req.body);
   const userId = await consumeAuthToken(input.token, 'VERIFY_EMAIL');
   if (!userId) throw new HttpError(400, 'LINK_INVALID', '링크가 만료됐거나 이미 쓴 링크예요. 설정에서 인증 메일을 다시 받아 주세요.');
-  const user = await prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
+  await prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
   // 이 브라우저가 그 사용자로 로그인해 있으면 최신 정보를 돌려준다
-  const body = req.user?.id === userId ? ({ user: toAuthUser(user) } satisfies AuthResponse) : { verified: true };
+  const body = req.user?.id === userId ? ({ user: await authUserById(userId) } satisfies AuthResponse) : { verified: true };
   res.json(body);
 });
 
@@ -188,17 +174,20 @@ authRouter.post('/password-reset/confirm', authLimiter, async (req, res) => {
 authRouter.patch('/me', requireAuth, async (req, res) => {
   const user = currentUser(req);
   const input = parseBody(UpdateProfileInput, req.body);
-  const updated = await prisma.user.update({ where: { id: user.id }, data: { displayName: input.displayName } });
-  const body: AuthResponse = { user: toAuthUser(updated) };
+  await prisma.user.update({ where: { id: user.id }, data: { displayName: input.displayName } });
+  const body: AuthResponse = { user: await authUserById(user.id) };
   res.json(body);
 });
 
-/** 지금 비밀번호를 확인하고 바꾼다. 다른 기기의 로그인은 모두 끝낸다 (이 기기는 그대로) */
+/**
+ * 비밀번호 바꾸기: 지금 비밀번호를 확인하고 바꾼다. 간편 로그인으로만 가입해 비밀번호가 없으면 "만들기" (지금 비밀번호 없이).
+ * 다른 기기의 로그인은 모두 끝낸다 (이 기기는 그대로)
+ */
 authRouter.post('/password', authLimiter, requireAuth, async (req, res) => {
   const user = currentUser(req);
   const input = parseBody(ChangePasswordInput, req.body);
   const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
-  if (!(await verifyPassword(row.passwordHash, input.currentPassword))) {
+  if (row.passwordHash && !(input.currentPassword && (await verifyPassword(row.passwordHash, input.currentPassword)))) {
     throw new HttpError(400, 'WRONG_PASSWORD', '지금 비밀번호가 맞지 않아요.', 'currentPassword');
   }
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(input.newPassword) } });
@@ -211,7 +200,8 @@ authRouter.delete('/me', authLimiter, requireAuth, async (req, res) => {
   const user = currentUser(req);
   const input = parseBody(DeleteAccountInput, req.body);
   const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
-  if (!(await verifyPassword(row.passwordHash, input.password))) {
+  // 간편 로그인으로만 가입한 계정은 비밀번호가 없어서 확인 문구만 받는다
+  if (row.passwordHash && !(input.password && (await verifyPassword(row.passwordHash, input.password)))) {
     throw new HttpError(400, 'WRONG_PASSWORD', '비밀번호가 맞지 않아요.', 'password');
   }
   await deleteAccount(prisma, storage, user.id);

@@ -13,7 +13,8 @@ datasource db {
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique
-  passwordHash String    @map("password_hash")
+  /// null = 간편 로그인으로만 가입해 비밀번호가 없다
+  passwordHash String?   @map("password_hash")
   displayName  String?   @map("display_name")
   /// 저장 용량 한도 (바이트). null = 기본 한도 (DEFAULT_STORAGE_QUOTA_BYTES). 요금제를 붙이면 여기를 바꾼다
   storageQuotaBytes BigInt? @map("storage_quota_bytes")
@@ -35,6 +36,7 @@ model User {
   renderJobs RenderJob[]
   templates  DesignTemplate[]
   authTokens AuthToken[]
+  oauthAccounts OAuthAccount[]
 
   @@map("users")
 }
@@ -263,4 +265,23 @@ model AuthToken {
 
   @@index([userId, kind])
   @@map("auth_tokens")
+}
+
+/// 간편 로그인(구글·카카오·네이버) 연결. 같은 서비스 계정은 한 사용자에게만, 한 사용자는 서비스마다 하나만
+model OAuthAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// google · kakao · naver (개발용 dev)
+  provider       String
+  /// 그 서비스가 주는 고유 ID (이메일은 바뀔 수 있어서 ID 로 찾는다)
+  providerUserId String   @map("provider_user_id")
+  /// 연결할 때 그 서비스가 알려 준 이메일 (참고용)
+  email          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@map("oauth_accounts")
 }

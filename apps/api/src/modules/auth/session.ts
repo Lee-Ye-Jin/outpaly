@@ -7,20 +7,42 @@ import { env } from '../../config/env.ts';
 import { UPLOAD_CONSENT_VERSION, type AuthUser } from '@outpaly/shared';
 import { prisma } from '../../lib/prisma.ts';
 
-/** DB 사용자 → 브라우저에 주는 사용자 정보 */
-export const toAuthUser = (u: {
+/** 브라우저에 주는 사용자 정보를 만들 때 읽는 칸 */
+export const AUTH_USER_SELECT = {
+  id: true,
+  email: true,
+  displayName: true,
+  uploadConsentVersion: true,
+  emailVerifiedAt: true,
+  passwordHash: true,
+  oauthAccounts: { select: { provider: true }, orderBy: { createdAt: 'asc' } }
+} as const;
+
+type AuthUserRow = {
   id: string;
   email: string;
   displayName: string | null;
   uploadConsentVersion: number | null;
   emailVerifiedAt: Date | null;
-}): AuthUser => ({
+  passwordHash: string | null;
+  oauthAccounts: { provider: string }[];
+};
+
+/** DB 사용자 → 브라우저에 주는 사용자 정보 (비밀번호 해시는 "있는지"만 알린다) */
+export const toAuthUser = (u: AuthUserRow): AuthUser => ({
   id: u.id,
   email: u.email,
   displayName: u.displayName,
   uploadConsent: u.uploadConsentVersion === UPLOAD_CONSENT_VERSION,
-  emailVerified: u.emailVerifiedAt !== null
+  emailVerified: u.emailVerifiedAt !== null,
+  hasPassword: u.passwordHash !== null,
+  oauthProviders: u.oauthAccounts.map((a) => a.provider as AuthUser['oauthProviders'][number])
 });
+
+/** 이 사용자의 최신 정보 (바꾼 뒤 응답에 쓴다) */
+export async function authUserById(id: string): Promise<AuthUser> {
+  return toAuthUser(await prisma.user.findUniqueOrThrow({ where: { id }, select: AUTH_USER_SELECT }));
+}
 
 export const SESSION_COOKIE = 'op_session';
 const DAY = 24 * 60 * 60 * 1000;
@@ -52,7 +74,7 @@ export async function createSession(userId: string) {
 export async function findValidSession(token: string) {
   const session = await prisma.session.findUnique({
     where: { id: hashToken(token) },
-    include: { user: { select: { id: true, email: true, displayName: true, uploadConsentVersion: true, emailVerifiedAt: true } } }
+    include: { user: { select: AUTH_USER_SELECT } }
   });
   if (!session) return null;
   if (session.expiresAt.getTime() <= Date.now()) {

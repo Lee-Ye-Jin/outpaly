@@ -20,6 +20,12 @@ x-app: &app
     STORAGE_DIR: /data/storage
     SMTP_URL: ${SMTP_URL:-}
     MAIL_FROM: ${MAIL_FROM:-OutPaly <no-reply@outpaly.local>}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+    KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+    NAVER_CLIENT_ID: ${NAVER_CLIENT_ID:-}
+    NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET:-}
   volumes:
     - storage:/data/storage
   depends_on:

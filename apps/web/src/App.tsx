@@ -5,6 +5,7 @@ import { GuestOnly, RequireAuth } from './features/auth/RouteGuards.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { HomeRoute } from './features/home/HomeRoute.tsx';
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './features/auth/EmailLinkPages.tsx';
+import { SocialSignupPage } from './features/auth/SocialLogin.tsx';
 import { LegalPage } from './features/legal/LegalPage.tsx';
 import { SettingsPage } from './features/settings/SettingsPage.tsx';
 import { SignupPage } from './features/auth/SignupPage.tsx';
@@ -39,6 +40,7 @@ export function App() {
           </Route>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/signup/social" element={<SocialSignupPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/terms" element={<LegalPage doc="terms" />} />
           <Route path="/privacy" element={<LegalPage doc="privacy" />} />

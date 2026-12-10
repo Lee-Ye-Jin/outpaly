@@ -4,6 +4,7 @@ import { PASSWORD_MIN, RegisterInput } from '@outpaly/shared';
 import { TextField } from '../../components/TextField.tsx';
 import { useAuth } from './AuthContext.tsx';
 import { AuthLayout, FormError, SubmitButton } from './AuthLayout.tsx';
+import { SocialLoginButtons } from './SocialLogin.tsx';
 import { fieldErrorsFrom, splitServerError, type FieldErrors } from './form-errors.ts';
 
 export function SignupPage() {
@@ -46,6 +47,7 @@ export function SignupPage() {
     <AuthLayout title="회원가입" subtitle="음악을 모아 나만의 플레이리스트 영상을 만들어요.">
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
+        <SocialLoginButtons next={from} />
         <TextField
           label="이름 (선택)"
           autoComplete="nickname"

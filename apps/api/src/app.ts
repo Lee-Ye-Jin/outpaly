@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import { env } from './config/env.ts';
 import { healthRouter } from './modules/health/health.routes.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
+import { oauthRouter } from './modules/auth/oauth.routes.ts';
 import { projectsRouter } from './modules/projects/projects.routes.ts';
 import { tracksRouter } from './modules/tracks/tracks.routes.ts';
 import { storageRouter } from './modules/storage/storage.routes.ts';
@@ -29,6 +30,7 @@ export function createApp() {
   app.use('/api', checkOrigin, loadSession);
 
   app.use('/api/health', healthRouter);
+  app.use('/api/auth/oauth', oauthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/projects', projectsRouter);
   app.use('/api/tracks', tracksRouter);

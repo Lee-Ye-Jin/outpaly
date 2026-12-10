@@ -47,7 +47,7 @@ describe('회원가입', () => {
   it('비밀번호는 argon2id 해시로 저장되고, 세션 토큰은 원문이 아니라 해시로 저장된다', async () => {
     const res = await request(app).post('/api/auth/register').send({ email: `hash-${run}@test.outpaly`, password: PW, ...AGREE });
     const user = await prisma.user.findUniqueOrThrow({ where: { email: `hash-${run}@test.outpaly` } });
-    expect(user.passwordHash.startsWith('$argon2id$')).toBe(true);
+    expect(user.passwordHash!.startsWith('$argon2id$')).toBe(true);
     expect(user.passwordHash).not.toContain(PW);
 
     const token = sessionCookie(res)!.split(';')[0]!.split('=')[1]!;
