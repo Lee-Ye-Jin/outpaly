@@ -23,6 +23,8 @@ model User {
   /// 가입할 때 동의한 이용약관·개인정보 처리방침 버전(시행일)과 시각
   termsVersion         String?   @map("terms_version")
   termsAgreedAt        DateTime? @map("terms_agreed_at")
+  /// 이메일 인증을 마친 시각 (null = 아직 인증 안 함)
+  emailVerifiedAt      DateTime? @map("email_verified_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
@@ -32,6 +34,7 @@ model User {
   assets     Asset[]
   renderJobs RenderJob[]
   templates  DesignTemplate[]
+  authTokens AuthToken[]
 
   @@map("users")
 }
@@ -239,4 +242,25 @@ model DesignTemplate {
 
   @@index([userId, createdAt(sort: Desc)])
   @@map("design_templates")
+}
+
+enum AuthTokenKind {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+/// 메일로 보내는 일회용 링크 토큰 (이메일 인증 · 비밀번호 재설정). 원문은 메일에만 있고, 여기에는 SHA-256 해시만 저장한다
+model AuthToken {
+  /// 토큰 원문의 SHA-256 해시
+  id        String        @id
+  userId    String        @map("user_id") @db.Uuid
+  kind      AuthTokenKind
+  expiresAt DateTime      @map("expires_at")
+  usedAt    DateTime?     @map("used_at")
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("auth_tokens")
 }

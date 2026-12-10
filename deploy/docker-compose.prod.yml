@@ -18,6 +18,8 @@ x-app: &app
     TRUST_PROXY: "1"
     STORAGE_SECRET: ${STORAGE_SECRET}
     STORAGE_DIR: /data/storage
+    SMTP_URL: ${SMTP_URL:-}
+    MAIL_FROM: ${MAIL_FROM:-OutPaly <no-reply@outpaly.local>}
   volumes:
     - storage:/data/storage
   depends_on:

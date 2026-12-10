@@ -29,7 +29,11 @@ const Env = z
       .optional()
       .transform((v) => path.resolve(repoRoot, v || '.storage')),
     /** 업로드 주소 서명 키. 프로덕션에서는 필수 (32자 이상) */
-    STORAGE_SECRET: z.string().min(32).optional()
+    STORAGE_SECRET: z.string().min(32).optional(),
+    /** 메일 발송 (이메일 인증·비밀번호 재설정). 예: smtps://아이디:앱비밀번호@smtp.gmail.com:465. 비우면 개발용으로 메일을 로그·파일에만 남긴다 */
+    SMTP_URL: z.string().optional(),
+    /** 보내는 사람. 예: "OutPaly <no-reply@example.com>" */
+    MAIL_FROM: z.string().default('OutPaly <no-reply@outpaly.local>')
   })
   .transform((e, ctx) => {
     if (!e.STORAGE_SECRET && e.NODE_ENV === 'production') {

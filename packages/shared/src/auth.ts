@@ -18,7 +18,7 @@ export const NewPassword = z
   .max(PASSWORD_MAX, { error: `비밀번호는 ${PASSWORD_MAX}자 이하여야 해요.` });
 
 /** 이용약관·개인정보 처리방침 버전 (= 시행일). 내용을 바꾸면 날짜를 올린다 */
-export const LEGAL_VERSION = '2026-12-07';
+export const LEGAL_VERSION = '2026-12-10';
 
 const mustAgree = (message: string) => z.literal(true, { error: message });
 
@@ -84,7 +84,25 @@ export interface AuthUser {
   displayName: string | null;
   /** 지금 버전의 업로드 권리 동의를 했는가 (안 했으면 음원·이미지·영상 업로드가 막힌다) */
   uploadConsent: boolean;
+  /** 이메일 인증을 마쳤는가 */
+  emailVerified: boolean;
 }
+
+// ---------- 이메일 인증 · 비밀번호 재설정 ----------
+// 메일의 링크(주소 # 뒤의 토큰)로 확인한다. 토큰은 한 번만 쓸 수 있다
+
+export const EMAIL_VERIFY_TTL_HOURS = 24;
+export const PASSWORD_RESET_TTL_MINUTES = 60;
+const LinkToken = z.string({ error: '링크가 올바르지 않아요.' }).min(20, { error: '링크가 올바르지 않아요.' }).max(200, { error: '링크가 올바르지 않아요.' });
+
+export const VerifyEmailInput = z.object({ token: LinkToken });
+export type VerifyEmailInput = z.input<typeof VerifyEmailInput>;
+
+export const RequestPasswordResetInput = z.object({ email: Email });
+export type RequestPasswordResetInput = z.input<typeof RequestPasswordResetInput>;
+
+export const ResetPasswordInput = z.object({ token: LinkToken, newPassword: NewPassword });
+export type ResetPasswordInput = z.input<typeof ResetPasswordInput>;
 
 // ---------- 업로드 권리 동의 ----------
 // 처음 업로드할 때 한 번 받는다. 문구를 바꾸면 버전을 올려 다시 받는다.

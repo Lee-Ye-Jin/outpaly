@@ -61,6 +61,9 @@ export function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
           error={errors.password}
         />
+        <Link to="/forgot-password" className="-mt-2 self-end py-1 text-sm text-text-2 underline hover:text-text">
+          비밀번호를 잊었어요
+        </Link>
         <SubmitButton pending={pending}>로그인</SubmitButton>
       </form>
       <p className="mt-6 text-center text-sm text-text-2">

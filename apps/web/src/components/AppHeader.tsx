@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router';
 import { useAuth } from '../features/auth/AuthContext.tsx';
 import { Logo } from './Logo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
+import { VerifyEmailNotice } from '../features/auth/VerifyEmailNotice.tsx';
 
 // end: "/" 는 모든 주소의 앞부분이라 정확히 일치할 때만 켠다
 const NAV = [
@@ -27,6 +28,7 @@ export function AppHeader() {
   }
 
   return (
+    <>
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-bar px-4 py-2.5 sm:px-6">
       <Link to="/" className="flex min-h-11 items-center" aria-label="OutPaly 홈">
         <Logo withTagline />
@@ -70,5 +72,7 @@ export function AppHeader() {
         </>
       )}
     </header>
+    <VerifyEmailNotice />
+    </>
   );
 }

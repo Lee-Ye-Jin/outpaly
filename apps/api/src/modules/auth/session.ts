@@ -8,11 +8,18 @@ import { UPLOAD_CONSENT_VERSION, type AuthUser } from '@outpaly/shared';
 import { prisma } from '../../lib/prisma.ts';
 
 /** DB 사용자 → 브라우저에 주는 사용자 정보 */
-export const toAuthUser = (u: { id: string; email: string; displayName: string | null; uploadConsentVersion: number | null }): AuthUser => ({
+export const toAuthUser = (u: {
+  id: string;
+  email: string;
+  displayName: string | null;
+  uploadConsentVersion: number | null;
+  emailVerifiedAt: Date | null;
+}): AuthUser => ({
   id: u.id,
   email: u.email,
   displayName: u.displayName,
-  uploadConsent: u.uploadConsentVersion === UPLOAD_CONSENT_VERSION
+  uploadConsent: u.uploadConsentVersion === UPLOAD_CONSENT_VERSION,
+  emailVerified: u.emailVerifiedAt !== null
 });
 
 export const SESSION_COOKIE = 'op_session';
@@ -45,7 +52,7 @@ export async function createSession(userId: string) {
 export async function findValidSession(token: string) {
   const session = await prisma.session.findUnique({
     where: { id: hashToken(token) },
-    include: { user: { select: { id: true, email: true, displayName: true, uploadConsentVersion: true } } }
+    include: { user: { select: { id: true, email: true, displayName: true, uploadConsentVersion: true, emailVerifiedAt: true } } }
   });
   if (!session) return null;
   if (session.expiresAt.getTime() <= Date.now()) {

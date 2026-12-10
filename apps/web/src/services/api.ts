@@ -9,7 +9,10 @@ import type {
   ProjectListResponse,
   ProjectResponse,
   RegisterInput,
+  RequestPasswordResetInput,
+  ResetPasswordInput,
   UpdateProfileInput,
+  VerifyEmailInput,
   UpdateProjectInput
 } from '@outpaly/shared';
 import { UPLOAD_CONSENT_VERSION } from '@outpaly/shared';
@@ -86,7 +89,11 @@ export const authApi = {
   uploadConsent: () => request<AuthResponse>('/api/auth/upload-consent', { method: 'POST', body: { version: UPLOAD_CONSENT_VERSION } }),
   updateProfile: (body: UpdateProfileInput) => request<AuthResponse>('/api/auth/me', { method: 'PATCH', body }),
   changePassword: (body: ChangePasswordInput) => request<void>('/api/auth/password', { method: 'POST', body }),
-  deleteAccount: (body: DeleteAccountInput) => request<void>('/api/auth/me', { method: 'DELETE', body })
+  deleteAccount: (body: DeleteAccountInput) => request<void>('/api/auth/me', { method: 'DELETE', body }),
+  verifyEmail: (body: VerifyEmailInput) => request<AuthResponse | { verified: true }>('/api/auth/verify-email', { method: 'POST', body }),
+  resendVerification: () => request<void>('/api/auth/verify-email/resend', { method: 'POST' }),
+  requestPasswordReset: (body: RequestPasswordResetInput) => request<void>('/api/auth/password-reset', { method: 'POST', body }),
+  resetPassword: (body: ResetPasswordInput) => request<void>('/api/auth/password-reset/confirm', { method: 'POST', body })
 };
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;

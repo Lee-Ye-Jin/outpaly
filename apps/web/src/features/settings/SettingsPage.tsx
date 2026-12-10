@@ -5,6 +5,7 @@ import { DELETE_ACCOUNT_PHRASE, PASSWORD_MIN, type StorageUsage } from '@outpaly
 import { AppHeader } from '../../components/AppHeader.tsx';
 import { SiteFooter } from '../../components/SiteFooter.tsx';
 import { useAuth } from '../auth/AuthContext.tsx';
+import { ResendVerificationButton } from '../auth/VerifyEmailNotice.tsx';
 import { ApiRequestError, authApi } from '../../services/api.ts';
 import { trashApi } from '../../services/trash-api.ts';
 import { THEME_LABEL, useTheme, type ThemePref } from '../../theme.ts';
@@ -86,6 +87,11 @@ function ProfileSection() {
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-text-2">이메일</dt>
         <dd className="min-w-0 break-all">{user.email}</dd>
+        <dt className="text-text-2">이메일 인증</dt>
+        <dd className="flex flex-col gap-1">
+          {user.emailVerified ? <span className="text-ok">인증함</span> : <span className="text-warn">아직 안 함</span>}
+          {!user.emailVerified && <ResendVerificationButton className="self-start" />}
+        </dd>
         <dt className="text-text-2">업로드 권리 동의</dt>
         <dd>{user.uploadConsent ? '동의함' : '아직 안 함 (처음 파일을 올릴 때 물어봐요)'}</dd>
       </dl>
